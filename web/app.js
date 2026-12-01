@@ -390,9 +390,10 @@ function slotCard(boons, key, i, stale, draw) {
   let result = null;
   if (res) {
     const clear = Math.abs(res.wave) > res.ci;
+    const digits = res.ci < 0.1 ? 2 : 1;
     result = el('div', { class: `slot-result ${clear ? (res.wave > 0 ? 'up' : 'down') : 'flat'}` },
-      el('span', { class: 'big' }, `${sign(res.wave, 1)} waves`),
-      el('span', { class: 'small' }, `± ${res.ci.toFixed(1)} (95%) · average wave ${res.avgWave.toFixed(1)}`),
+      el('span', { class: 'big' }, `${sign(res.wave, digits)} waves`),
+      el('span', { class: 'small' }, `± ${res.ci.toFixed(digits)} (95%) · average wave ${res.avgWave.toFixed(1)}`),
       el('span', { class: 'small' }, `Coins ${sign(res.coins * 100, 1)}%`),
       clear ? null : el('span', { class: 'small muted' }, 'No clear difference at this many runs'),
       stale ? el('span', { class: 'small muted' }, 'Setup changed since; simulate again') : null);

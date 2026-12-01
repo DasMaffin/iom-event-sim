@@ -71,6 +71,25 @@ bonuses from your setup (as `event_get_bonuses` does) and passes them in.
 
 Not simulated yet: snowballs and blizzards.
 
+**Speed.** Between events (an attack, a regen point, reaching a cell, the timeout) a tick only
+moves timers, so the simulator jumps from event to event. It finds each event's tick by
+repeating the exact float steps once and caching them, so nothing is approximated. A test
+checks that every report matches a tick-by-tick run exactly.
+
+**Many runs.** `Sim.run_many` runs a batch of seeds and returns plain numbers per run (wave,
+waves cleared, kills, coins, seconds). `web/pool.js` starts one Web Worker per CPU core
+(`web/sim-worker.js`) and hands out batches of 100 runs from a shared queue. If workers can't
+start, it falls back to the main thread.
+
+**Boon picker** (Training tab → Boons → Open boon picker). Choose the three boons a boss offers.
+Each candidate is your setup with that boon one level higher. Every build runs on the same seeds,
+so each candidate is compared run by run against the same luck. The card shows the average
+change in waves with a 95% range, and the change in coins. If the range is wider than the
+change, the card says there's no clear difference at that many runs.
+
+**Deploys** stamp every file link with the commit (`?v=`), so a browser never mixes a cached
+old `.wasm` with new JS.
+
 ## Running locally
 
 Serve `web/` with any static server, e.g. `python -m http.server -d web`. To build the simulator:
