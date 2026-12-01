@@ -39,7 +39,7 @@ jobs:
       - name: Stamp file links with the commit
         run: |
           v=${GITHUB_SHA::8}
-          sed -i -E "s#(\./(pool|sim-worker|pkg/iom_sim)\.js)'#\1?v=$v'#g" web/app.js web/pool.js web/sim-worker.js
+          sed -i -E "s#(\./(pool|sim-worker|gpu|pkg/iom_sim)\.js)'#\1?v=$v'#g" web/app.js web/pool.js web/sim-worker.js
           sed -i -E "s#(href=\"style\.css|src=\"app\.js)\"#\1?v=$v\"#" web/index.html
           sed -i -E "s#'iom_sim_bg\.wasm'#'iom_sim_bg.wasm?v=$v'#" web/pkg/iom_sim.js
           for f in web/app.js web/pool.js web/sim-worker.js web/index.html web/pkg/iom_sim.js; do

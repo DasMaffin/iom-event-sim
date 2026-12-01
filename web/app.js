@@ -281,6 +281,15 @@ function boonsBlock(boons) {
     grid);
 }
 
+// What the runs use, and how much of the last batch the GPU did.
+const poolText = () => `${pool.threads} CPU ${pool.threads === 1 ? 'thread' : 'threads'}`
+  + (pool.useGpu ? ` + GPU (${pool.gpu})` : '');
+function gpuShare() {
+  const l = pool.last;
+  if (!l || !l.gpu) return pool.gpuError ? ` (GPU failed, CPU only: ${pool.gpuError})` : '';
+  return ` (GPU did ${Math.round((100 * l.gpu) / (l.gpu + l.cpu))}%)`;
+}
+
 // Top of the Training tab: the picker lives below the tree, so this opens it and goes there.
 function pickerBanner() {
   return el('div', { class: 'picker-banner' },
@@ -401,7 +410,7 @@ function treePicker(shop) {
       }
       const builds = [build(), ...keys.map((key) => withLevel(key, level(key) + 1, build))];
       const fights = (n * builds.length).toLocaleString('en-US');
-      const threads = `${pool.threads} ${pool.threads === 1 ? 'thread' : 'threads'}`;
+      const threads = poolText();
       status.textContent = `Running ${fights} fights on ${threads}…`;
       const t0 = performance.now();
       const seed0 = Math.floor(Math.random() * 2 ** 31);
@@ -418,7 +427,7 @@ function treePicker(shop) {
           return { key, from, cost, ...c, perCost: cost > 0 ? (c.wave / cost) * 1000 : 0 };
         }),
       };
-      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}. `
+      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}${gpuShare()}. `
         + `Your setup now: average wave ${mean(base, 0).toFixed(1)}.`;
     } catch (err) {
       status.textContent = `Error: ${err.message ?? err}`;
@@ -476,7 +485,7 @@ function boonPicker(boons) {
       }
       const builds = [build(), ...chosen.map(([key]) => withLevel(key, level(key) + 1, build))];
       const fights = (n * builds.length).toLocaleString('en-US');
-      const threads = `${pool.threads} ${pool.threads === 1 ? 'thread' : 'threads'}`;
+      const threads = poolText();
       status.textContent = `Running ${fights} fights on ${threads}…`;
       const t0 = performance.now();
       const seed0 = Math.floor(Math.random() * 2 ** 31);
@@ -485,7 +494,7 @@ function boonPicker(boons) {
       const base = out[0];
       picker.results = { key: setupKey(), n, baseWave: mean(base, 0), byKey: {} };
       chosen.forEach(([key], k) => { picker.results.byKey[key] = compare(base, out[k + 1]); });
-      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}. `
+      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}${gpuShare()}. `
         + `Your setup now: average wave ${picker.results.baseWave.toFixed(1)}.`;
     } catch (err) {
       status.textContent = `Error: ${err.message ?? err}`;

@@ -1,9 +1,14 @@
-// Runs many simulations on every CPU core: one Web Worker per core, each pulling the next
-// batch from a shared queue, so faster cores simply do more. Where workers can't start
-// (very old browsers), the batches run here, yielding between them to keep the page alive.
+// Runs many simulations on everything the device has: one Web Worker per CPU core, plus the
+// GPU where WebGPU is available (gpu.js). They all pull blocks of seeds from one queue, so
+// faster ones simply do more. Each block runs every build on the same device, so builds stay
+// compared run by run against the same luck. Where workers can't start (very old browsers),
+// the CPU blocks run here, yielding between them to keep the page alive.
+
+import { createGpu } from './gpu.js';
 
 export const STATS = 5;                 // per run: wave, waves cleared, kills, coins, seconds
-const BATCH = 100;                      // runs per job: small enough to balance, big enough to be cheap
+const CPU_FIGHTS = 400;                 // fights per CPU block: small enough to balance, big enough to be cheap
+const GPU_TARGET_MS = 150;              // GPU blocks are sized to take about this long
 
 function startWorker(combatJson) {
   return new Promise((resolve, reject) => {
@@ -28,11 +33,12 @@ function workerRunner(w) {
   });
 }
 
-export async function createPool(combat, sim) {
+export async function createPool(combat, sim, { gpu: useGpu = true } = {}) {
   const combatJson = JSON.stringify(combat);
   const size = Math.max(1, navigator.hardwareConcurrency || 4);
   let runners = [];
   let workers = [];
+  const gpuStart = useGpu ? createGpu(combat).catch((err) => { console.warn('GPU unavailable:', err); return null; }) : null;
   if (typeof Worker !== 'undefined') {
     const started = await Promise.allSettled(Array.from({ length: size }, () => startWorker(combatJson)));
     workers = started.filter((s) => s.status === 'fulfilled').map((s) => s.value);
@@ -42,34 +48,86 @@ export async function createPool(combat, sim) {
     const local = new sim.Sim(combatJson);
     runners = [async (job) => {
       await new Promise((r) => setTimeout(r));
-      return local.run_many(job.build, job.corrupted, job.seed0, job.count);
+      const out = new Float64Array(job.builds.length * job.count * STATS);
+      job.builds.forEach((b, i) => out.set(local.run_many(b, job.corrupted, job.seed0, job.count), i * job.count * STATS));
+      return out;
     }];
   }
-  return {
+  const gpu = gpuStart ? await gpuStart : null;
+  const pool = {
     threads: workers.length || 1,
     inWorkers: workers.length > 0,
-    // builds: [{bonuses, snow}, ...]. The same seeds for every build, so each build is compared
-    // run by run against the same luck. Returns one Float64Array (runs x STATS) per build.
+    gpu: gpu?.name ?? null,
+    useGpu: !!gpu,
+    useCpu: true,
+    last: null,                       // runs done by each in the last call: { cpu, gpu }
+    // builds: [{bonuses, snow}, ...]. Returns one Float64Array (runs x STATS) per build.
     async run(builds, runs, corrupted, seed0, onProgress) {
       const json = builds.map((b) => JSON.stringify(b));
       const results = builds.map(() => new Float64Array(runs * STATS));
-      const jobs = [];
-      for (let b = 0; b < builds.length; b++) {
-        for (let off = 0; off < runs; off += BATCH) jobs.push({ b, off, count: Math.min(BATCH, runs - off) });
-      }
-      const total = runs * builds.length;
+      const nb = builds.length;
       let next = 0;
       let done = 0;
-      await Promise.all(runners.map(async (runJob) => {
-        while (next < jobs.length) {
-          const j = jobs[next++];
-          const out = await runJob({ build: json[j.b], corrupted, seed0: seed0 + j.off, count: j.count });
-          results[j.b].set(out, j.off * STATS);
-          done += j.count;
-          onProgress?.(done, total);
+      const share = { cpu: 0, gpu: 0 };
+      const take = (n) => {
+        const count = Math.min(n, runs - next);
+        if (count <= 0) return null;
+        const off = next;
+        next += count;
+        return { off, count };
+      };
+      const place = (out, off, count) => {
+        for (let b = 0; b < nb; b++) {
+          results[b].set(out.subarray(b * count * STATS, (b + 1) * count * STATS), off * STATS);
         }
-      }));
+        done += count * nb;
+        onProgress?.(done, runs * nb);
+      };
+      const cpuJob = (j) => runners[0]({ builds: json, corrupted, seed0: seed0 + j.off, count: j.count });
+      const gpuOn = gpu && pool.useGpu && !gpu.lost;
+      const tasks = [];
+      if (pool.useCpu || !gpuOn) {
+        const cpuBlock = Math.max(4, Math.ceil(CPU_FIGHTS / nb));
+        tasks.push(...runners.map(async (runJob) => {
+          for (let j; (j = take(cpuBlock));) {
+            const out = await runJob({ builds: json, corrupted, seed0: seed0 + j.off, count: j.count });
+            place(out, j.off, j.count);
+            share.cpu += j.count * nb;
+          }
+        }));
+      }
+      if (gpuOn) {
+        tasks.push((async () => {
+          let block = Math.max(8, Math.ceil(256 / nb)); // the first block is small: it measures the GPU
+          for (let j; (j = take(block));) {
+            const t0 = performance.now();
+            let out;
+            try {
+              out = await gpu.run(builds, corrupted, seed0 + j.off, j.count);
+            } catch (err) {
+              // hand the block to the CPU and stop using the GPU
+              console.warn('GPU failed, using the CPU only:', err);
+              pool.useGpu = false;
+              pool.gpuError = String(err?.message ?? err);
+              place(await cpuJob(j), j.off, j.count);
+              share.cpu += j.count * nb;
+              for (let k; (k = take(Math.max(4, Math.ceil(CPU_FIGHTS / nb))));) {
+                place(await cpuJob(k), k.off, k.count);
+                share.cpu += k.count * nb;
+              }
+              return;
+            }
+            const ms = performance.now() - t0;
+            place(out, j.off, j.count);
+            share.gpu += j.count * nb;
+            block = Math.max(8, Math.min(1 << 16, Math.round(j.count * GPU_TARGET_MS / Math.max(1, ms))));
+          }
+        })());
+      }
+      await Promise.all(tasks);
+      pool.last = share;
       return results;
     },
   };
+  return pool;
 }
