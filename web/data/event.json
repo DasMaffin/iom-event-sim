@@ -181,7 +181,7 @@
  "shops": [
   {
    "id": "upgrades",
-   "title": "Upgrades",
+   "title": "Refinery",
    "groups": [
     {
      "title": "Gem Bar",
@@ -844,7 +844,7 @@
   },
   {
    "id": "snowfall",
-   "title": "Snowfall",
+   "title": "Snowflakes",
    "groups": [
     {
      "title": "Passive Upgrades",

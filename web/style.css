@@ -108,4 +108,28 @@ main { padding: 0 24px 24px; }
 .sim h2 { margin: 0 0 6px; font-size: 16px; }
 .sim pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; }
 
+/* import dialog */
+dialog {
+  width: min(520px, calc(100vw - 32px));
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 18px;
+}
+dialog::backdrop { background: rgb(5 9 16 / .7); }
+dialog h2 { margin: 0 0 4px; font-size: 16px; }
+dialog p { margin: 0 0 10px; }
+dialog textarea {
+  width: 100%; resize: vertical; font: 13px/1.4 ui-monospace, Consolas, monospace;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+}
+dialog .error { color: #ff8a8a; min-height: 1.4em; margin: 8px 0 0; font-size: 13px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+button.primary { background: #1f4f74; border-color: var(--accent); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+  background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 14px;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
 footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; padding: 0 24px 24px; font-size: 13px; }

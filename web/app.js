@@ -6,14 +6,15 @@ const $ = (sel) => document.querySelector(sel);
 
 let data;
 let setup = load();
+let corrupted = false;            // page state only: every visit starts with Corrupted off
 const cards = new Map();          // key -> { upgrade, shop, el, input, of }
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (s && typeof s === 'object' && s.levels) return { v: 1, corrupted: !!s.corrupted, levels: s.levels };
+    if (s && typeof s === 'object' && s.levels) return { v: 1, levels: s.levels };
   } catch { /* fall through to a fresh setup */ }
-  return { v: 1, corrupted: false, levels: {} };
+  return { v: 1, levels: {} };
 }
 
 let savedTimer;
@@ -27,9 +28,9 @@ function save() {
 
 // The upgrade as it applies right now: corrupted events override some fields.
 function effective(u) {
-  return setup.corrupted && u.corrupted ? { ...u, ...u.corrupted } : u;
+  return corrupted && u.corrupted ? { ...u, ...u.corrupted } : u;
 }
-const isLocked = (u, group) => !setup.corrupted && (u.corruptedOnly || group.corruptedOnly);
+const isLocked = (u, group) => !corrupted && (u.corruptedOnly || group.corruptedOnly);
 const keyOf = (shop, u) => `${shop.id}.${u.id}`;
 
 function el(tag, props = {}, ...children) {
@@ -99,7 +100,10 @@ function card(shop, group, u) {
   return node;
 }
 
-const level = (key) => setup.levels[key] ?? 0;
+const stored = (key) => setup.levels[key] ?? 0;
+// Saved levels stay as entered; what counts is capped by the current max, so turning
+// Corrupted off and on again doesn't lose levels above the normal max.
+const level = (key) => Math.min(stored(key), maxOf(key));
 
 function maxOf(key) {
   const c = cards.get(key);
@@ -123,16 +127,13 @@ function setGroup(shop, group, value) {
   refresh();
 }
 
-// Redraw values, max levels and lock states; clamps levels above a lowered max.
+// Redraw values, max levels and lock states.
 function refresh() {
-  $('#corrupted').checked = setup.corrupted;
+  $('#corrupted').checked = corrupted;
   for (const [key, c] of cards) {
     const u = effective(c.u);
     const locked = isLocked(c.u, c.group);
     const max = locked ? 0 : u.maxLevel;
-    if (level(key) > max) {
-      if (max) setup.levels[key] = max; else delete setup.levels[key];
-    }
     const lv = level(key);
     c.input.value = lv;
     c.input.max = max;
@@ -144,7 +145,7 @@ function refresh() {
     c.desc.textContent = u.description ?? '';
     c.name.replaceChildren(...[u.name,
       c.u.corruptedOnly && el('span', { class: 'badge corrupt' }, 'Corrupted'),
-      setup.corrupted && c.u.corrupted && el('span', { class: 'badge boost', title: 'Changed in corrupted events' }, 'Boosted'),
+      corrupted && c.u.corrupted && el('span', { class: 'badge boost', title: 'Changed in corrupted events' }, 'Boosted'),
     ].filter(Boolean));
   }
 }
@@ -161,11 +162,11 @@ function selectTab(id) {
 function simInput() {
   const upgrades = {};
   for (const [key] of cards) if (level(key) > 0) upgrades[key] = level(key);
-  return { corrupted: setup.corrupted, upgrades };
+  return { corrupted, upgrades };
 }
 
 function wireActions() {
-  $('#corrupted').addEventListener('change', (e) => { setup.corrupted = e.target.checked; save(); refresh(); });
+  $('#corrupted').addEventListener('change', (e) => { corrupted = e.target.checked; refresh(); });
   $('#max-all').addEventListener('click', () => {
     for (const [key] of cards) { const m = maxOf(key); if (m) setup.levels[key] = m; }
     save(); refresh();
@@ -175,26 +176,63 @@ function wireActions() {
     setup.levels = {};
     save(); refresh();
   });
-  $('#export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ ...setup, game: data.game.version }, null, 1)], { type: 'application/json' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: 'iom-event-setup.json' });
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
-  $('#import').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
+  $('#export').addEventListener('click', async () => {
+    const text = JSON.stringify({ ...setup, game: data.game.version });
     try {
-      const s = JSON.parse(await file.text());
-      if (!s || typeof s.levels !== 'object') throw new Error('no levels in file');
-      setup = { v: 1, corrupted: !!s.corrupted, levels: {} };
-      for (const [k, v] of Object.entries(s.levels)) if (cards.has(k) && Number.isFinite(v)) setup.levels[k] = Math.max(0, Math.round(v));
-      save(); refresh();
-    } catch (err) {
-      alert(`Could not import that file: ${err.message}`);
+      await navigator.clipboard.writeText(text);
+      toast('Setup copied to clipboard.');
+    } catch {
+      // No clipboard access (e.g. permission denied): show it for copying by hand.
+      openImport(text, 'Could not reach the clipboard. Copy the text below instead.');
     }
   });
+  $('#import').addEventListener('click', () => openImport(''));
+  $('#import-confirm').addEventListener('click', () => {
+    try {
+      importSetup($('#import-text').value);
+      $('#import-dialog').close();
+      toast('Setup imported.');
+    } catch (err) {
+      $('#import-error').textContent = err.message;
+    }
+  });
+  $('#import-text').addEventListener('input', () => { $('#import-error').textContent = ''; });
+}
+
+function openImport(text, note = '') {
+  $('#import-text').value = text;
+  $('#import-error').textContent = note;
+  $('#import-dialog').showModal();
+  $('#import-text').focus();
+  $('#import-text').select();
+}
+
+function importSetup(text) {
+  let s;
+  try {
+    s = JSON.parse(text.trim());
+  } catch {
+    throw new Error('That isn’t a setup. Paste the whole text you copied with Export.');
+  }
+  if (!s || typeof s !== 'object' || typeof s.levels !== 'object' || s.levels === null) {
+    throw new Error('That text has no upgrade levels in it.');
+  }
+  const levels = {};
+  for (const [k, v] of Object.entries(s.levels)) {
+    if (cards.has(k) && Number.isFinite(v) && v > 0) levels[k] = Math.round(v);
+  }
+  setup = { v: 1, levels };
+  save();
+  refresh();
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
 }
 
 async function initSim() {

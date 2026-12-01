@@ -18,16 +18,31 @@
     </div>
     <div class="actions">
       <label class="switch" title="Corrupted events raise some max levels and add corrupted-only upgrades">
-        <input type="checkbox" id="corrupted">
+        <input type="checkbox" id="corrupted" autocomplete="off">
         <span class="track"><span class="thumb"></span></span>
         <span>Corrupted</span>
       </label>
       <button type="button" id="max-all">Max all</button>
       <button type="button" id="reset">Reset</button>
       <button type="button" id="export">Export</button>
-      <label class="button">Import<input type="file" id="import" accept="application/json,.json" hidden></label>
+      <button type="button" id="import">Import</button>
     </div>
   </header>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form method="dialog">
+      <h2 id="import-title">Import setup</h2>
+      <p class="muted">Paste a setup you copied with Export.</p>
+      <textarea id="import-text" rows="8" spellcheck="false" placeholder="{&quot;v&quot;:1,&quot;levels&quot;:{…}}"></textarea>
+      <p class="error" id="import-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+        <button type="button" id="import-confirm" class="primary">Import</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <nav class="tabs" id="tabs" role="tablist"></nav>
 

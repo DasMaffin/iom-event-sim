@@ -204,8 +204,8 @@ class Extractor:
             'resources': resources,
             'flakes': list(flakes.values()),
             'shops': [
-                {'id': 'upgrades', 'title': 'Upgrades', 'groups': upgrade_groups},
-                {'id': 'snowfall', 'title': 'Snowfall', 'groups': snow_groups},
+                {'id': 'upgrades', 'title': 'Refinery', 'groups': upgrade_groups},
+                {'id': 'snowfall', 'title': 'Snowflakes', 'groups': snow_groups},
             ],
         }
 
