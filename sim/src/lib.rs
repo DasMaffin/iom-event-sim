@@ -777,8 +777,9 @@ impl Snowfall {
         }
     }
 
-    /// The next throw after tick `after` (earlier ones are dropped); u64::MAX if there are none.
-    pub fn next_throw(&mut self, after: u64) -> u64 {
+    /// The next throw after tick `after` (earlier ones are dropped). The snowfall is run at
+    /// least up to tick `upto`; u64::MAX if no throw comes by then.
+    pub fn next_throw(&mut self, after: u64, upto: u64) -> u64 {
         if !self.on {
             return u64::MAX;
         }
@@ -788,6 +789,9 @@ impl Snowfall {
                     return l;
                 }
                 self.throws.pop_front();
+            }
+            if self.t >= upto {
+                return u64::MAX;
             }
             self.step();
         }
@@ -1105,7 +1109,7 @@ impl Hits {
     /// that enemy's cell (an enemy that dies before then is skipped when the hit lands).
     fn add_throws(&mut self, w: &Wave, snow: &mut Snowfall, base: u64, upto: u32, tables: &Tables) {
         loop {
-            let throw = snow.next_throw(base);
+            let throw = snow.next_throw(base, base + upto as u64);
             if throw == u64::MAX || throw - base > upto as u64 {
                 return;
             }
@@ -1270,7 +1274,7 @@ fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng, snow: &mut Snowfall,
         ticks += 1;
         // snowballs charged on the last tick are thrown first
         let g = base + ticks as u64;
-        while snow.next_throw(g - 1) == g {
+        while snow.next_throw(g - 1, g) == g {
             w.snowballs.push((0.0, 0));
             snow.take_throw();
         }
@@ -1580,7 +1584,7 @@ mod tests {
                     i.combat.snowfall.flakes_per_snowball = 1;
                     i.combat.snowfall.spawn_delay_min = 0.1;
                     i.combat.snowfall.spawn_delay_max = 3.0;
-                    i.combat.snowfall.blizzard_chance = 20.0;
+                    i.combat.snowfall.blizzard_chance = 5.0; // under 1 new flake per catch
                     i.combat.enemies.iter_mut().for_each(|e| e.regen_percent += 2.0);
                 }
                 let fast = run(&i);
@@ -1685,7 +1689,7 @@ mod tests {
             if busy {
                 // blizzards fill the screen past maxFlakes, which pauses the spawn timer
                 c.snowfall.flakes_per_snowball = 1;
-                c.snowfall.blizzard_chance = 30.0;
+                c.snowfall.blizzard_chance = 8.0; // under 1 new flake per catch
             }
             for seed in 0..24 {
                 let snow = snow_setup(seed);
@@ -1693,7 +1697,7 @@ mod tests {
                 let mut sf = Snowfall::new(&c, &snow, seed);
                 let mut got = Vec::new();
                 loop {
-                    let t = sf.next_throw(0);
+                    let t = sf.next_throw(0, ticks);
                     if t > ticks {
                         break;
                     }
@@ -1705,6 +1709,15 @@ mod tests {
             }
         }
         assert!(throws > 1000, "{throws} throws");
+    }
+
+    #[test]
+    fn no_catches_means_no_snowballs() {
+        let mut i = input(&[("attack", 40.0), ("hpMax", 300.0)], 9);
+        i.snow = Snow { snowball: true, blizzard: true, ..Snow::default() };
+        let r = run(&i);
+        assert_eq!(r.snowball_kills, 0);
+        assert_eq!(r, run_ticks(&i));
     }
 
     #[test]
