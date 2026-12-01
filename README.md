@@ -92,7 +92,21 @@ waves cleared, kills, coins, seconds). `web/pool.js` starts one Web Worker per C
 (`web/sim-worker.js`) and hands out batches of 100 runs from a shared queue. If workers can't
 start, it falls back to the main thread.
 
-**Boon picker** (Training tab → Boons → Open boon picker). Choose the three boons a boss offers.
+**GPU.** Where WebGPU is available, `web/gpu.js` runs batches on the GPU next to the CPU
+workers. It's the same event-to-event fight as a WGSL compute shader, one GPU thread per run.
+Attack, walk and snowball timing come from tables computed in 64-bit exactly as on the CPU.
+Health, damage and other amounts are 32-bit, and the GPU has its own random numbers (no
+64-bit integers there). Each block of seeds runs every build on one device, so comparisons
+stay paired. GPU blocks are sized to take about 150 ms, so a slow GPU can't hold up the end.
+If the GPU fails, the CPU takes over. Checked against the CPU: with 200,000 runs per build,
+the averages agree within noise. A single **Run simulation** always uses the exact CPU path.
+
+**Skill tree picker** (Training tab → **Find best next level**). Simulates one more level of
+every node you can level now, against your current setup, on the same seeds. Ranks them by
+waves gained per 1,000 coins, where the cost is `round(baseCost × costGrowth ^ level)`
+(training_get_cost; training is paid in coins). **+1** takes that level.
+
+**Boon picker** (Training tab → **Compare boons**, or Open boon picker in the Boons header). Choose the three boons a boss offers.
 Each candidate is your setup with that boon one level higher. Every build runs on the same seeds,
 so each candidate is compared run by run against the same luck. The card shows the average
 change in waves with a 95% range, and the change in coins. If the range is wider than the
