@@ -373,7 +373,7 @@ function treePicker(shop) {
             el('td', { class: 'num' }, `${sign(x.wave, digits)} ± ${x.ci.toFixed(digits)}`,
               clear ? null : el('span', { class: 'muted small' }, ' (unclear)')),
             el('td', { class: 'num' }, `${sign(x.coins * 100, 1)}%`),
-            el('td', { class: 'num' }, x.cost > 0 ? sign(x.perCost, 3) : '—'),
+            el('td', { class: 'num' }, x.cost > 0 ? `${x.perCost >= 0 ? '+' : '−'}${Math.abs(x.perCost).toPrecision(3)}` : '—'),
             el('td', {}, el('button', {
               type: 'button', disabled: stale || level(x.key) !== x.from,
               title: 'Take this level in your setup',
