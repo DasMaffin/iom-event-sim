@@ -7,7 +7,8 @@ const $ = (sel) => document.querySelector(sel);
 let data;
 let setup = load();
 let corrupted = false;            // page state only: every visit starts with Corrupted off
-const cards = new Map();          // key -> { upgrade, shop, el, input, of }
+const items = new Map();          // key -> { kind: 'card'|'node', u, group, shop, el, input, of, ... }
+let memo = new Map();             // key -> effective level, cleared on every change
 
 function load() {
   try {
@@ -26,13 +27,6 @@ function save() {
   savedTimer = setTimeout(() => { el.textContent = 'Your setup is saved in this browser only.'; }, 1500);
 }
 
-// The upgrade as it applies right now: corrupted events override some fields.
-function effective(u) {
-  return corrupted && u.corrupted ? { ...u, ...u.corrupted } : u;
-}
-const isLocked = (u, group) => !corrupted && (u.corruptedOnly || group.corruptedOnly);
-const keyOf = (shop, u) => `${shop.id}.${u.id}`;
-
 function el(tag, props = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -43,6 +37,91 @@ function el(tag, props = {}, ...children) {
   e.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
   return e;
 }
+const svg = (tag, attrs = {}) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+};
+
+// --- rules ---------------------------------------------------------------------------
+
+// The upgrade as it applies right now: corrupted events override some fields.
+const effective = (u) => (corrupted && u.corrupted ? { ...u, ...u.corrupted } : u);
+const stored = (key) => setup.levels[key] ?? 0;
+
+// Why an item can't be levelled right now, or null. Training follows the game:
+// a node opens once its best parent has `requires` levels (training_get_best_parent_level),
+// and in a fork group only one node may be bought (training_is_locked_out).
+function lockReason(key) {
+  const it = items.get(key);
+  const { u } = it;
+  if (!corrupted && (u.corruptedOnly || it.group?.corruptedOnly)) return 'Corrupted only';
+  if (it.kind !== 'node') return null;
+  if (u.parents.length) {
+    const best = Math.max(...u.parents.map((p) => level(`${it.shop.id}.${p}`)));
+    if (best < u.requires) {
+      const names = u.parents.map((p) => items.get(`${it.shop.id}.${p}`).u.name);
+      return `Needs Lv ${u.requires} in ${names.join(' or ')}`;
+    }
+  }
+  if (u.exclusiveGroup) {
+    const pick = forkPick(it.shop, u.exclusiveGroup);
+    if (pick && pick !== key) return `Fork: ${items.get(pick).u.name} picked`;
+  }
+  return null;
+}
+
+// The node bought in a fork group: the first one (tree order) with levels that is otherwise open.
+function forkPick(shop, group) {
+  for (const n of shop.nodes) {
+    if (n.exclusiveGroup !== group) continue;
+    const key = `${shop.id}.${n.id}`;
+    if (stored(key) > 0 && (corrupted || !n.corruptedOnly) && parentsOpen(shop, n)) return key;
+  }
+  return null;
+}
+const parentsOpen = (shop, n) => !n.parents.length
+  || Math.max(...n.parents.map((p) => level(`${shop.id}.${p}`))) >= n.requires;
+
+function maxOf(key) {
+  return lockReason(key) ? 0 : effective(items.get(key).u).maxLevel;
+}
+
+// Saved levels stay as entered; what counts is capped by what's open now, so toggling
+// Corrupted or lowering a parent never deletes levels.
+function level(key) {
+  if (!memo.has(key)) {
+    memo.set(key, 0);                       // guards against cycles while computing
+    memo.set(key, Math.min(stored(key), maxOf(key)));
+  }
+  return memo.get(key);
+}
+
+function changed() {
+  memo = new Map();
+}
+
+function setLevel(key, value) {
+  changed();
+  const v = Math.max(0, Math.min(maxOf(key), Number.isFinite(value) ? Math.round(value) : (value > 0 ? Infinity : 0)));
+  if (v) setup.levels[key] = v; else delete setup.levels[key];
+  changed();
+  save();
+  refresh();
+}
+
+function setMany(keys, value) {
+  for (const key of keys) {               // in order, so tree parents open before children
+    changed();
+    const v = value === 'max' ? maxOf(key) : 0;
+    if (v) setup.levels[key] = v; else delete setup.levels[key];
+  }
+  changed();
+  save();
+  refresh();
+}
+
+// --- rendering -------------------------------------------------------------------------
 
 function render() {
   const tabs = $('#tabs');
@@ -51,103 +130,158 @@ function render() {
   shops.replaceChildren();
 
   data.shops.forEach((shop, i) => {
-    const total = shop.groups.reduce((n, g) => n + g.upgrades.length, 0);
-    const tab = el('button', {
+    const total = shop.nodes ? shop.nodes.length : shop.groups.reduce((n, g) => n + g.upgrades.length, 0);
+    tabs.append(el('button', {
       role: 'tab', id: `tab-${shop.id}`, 'aria-controls': `shop-${shop.id}`,
       'aria-selected': i === 0 ? 'true' : 'false',
       onclick: () => selectTab(shop.id),
-    }, shop.title, el('span', { class: 'count' }, String(total)));
-    tabs.append(tab);
+    }, shop.title, el('span', { class: 'count' }, String(total))));
 
     const panel = el('section', { class: 'shop', id: `shop-${shop.id}`, role: 'tabpanel', 'aria-labelledby': `tab-${shop.id}`, hidden: i !== 0 });
-    for (const group of shop.groups) {
-      const grid = el('div', { class: 'grid' });
-      for (const u of group.upgrades) grid.append(card(shop, group, u));
-      panel.append(el('div', { class: 'group' },
-        el('div', { class: 'group-head' },
-          group.icon ? el('img', { src: group.icon, alt: '', class: 'px', width: 32, height: 32 }) : null,
-          el('h2', {}, group.title),
-          group.corruptedOnly ? el('span', { class: 'badge corrupt' }, 'Corrupted only') : null,
-          el('span', { class: 'spacer' }),
-          el('button', { type: 'button', onclick: () => setGroup(shop, group, 'max') }, 'Max'),
-          el('button', { type: 'button', onclick: () => setGroup(shop, group, 0) }, 'Clear')),
-        grid));
-    }
+    if (shop.type === 'tree') panel.append(tree(shop));
+    else for (const group of shop.groups) panel.append(groupBlock(shop, group));
     shops.append(panel);
   });
   refresh();
 }
 
-function card(shop, group, u) {
-  const key = keyOf(shop, u);
+function groupBlock(shop, group) {
+  const grid = el('div', { class: 'grid' });
+  for (const u of group.upgrades) grid.append(card(shop, group, u));
+  const keys = group.upgrades.map((u) => `${shop.id}.${u.id}`);
+  return el('div', { class: 'group' },
+    el('div', { class: 'group-head' },
+      group.icon ? el('img', { src: group.icon, alt: '', class: 'px', width: 32, height: 32 }) : null,
+      el('h2', {}, group.title),
+      group.corruptedOnly ? el('span', { class: 'badge corrupt' }, 'Corrupted only') : null,
+      el('span', { class: 'spacer' }),
+      el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
+      el('button', { type: 'button', onclick: () => setMany(keys, 0) }, 'Clear')),
+    grid);
+}
+
+function levelRow(key, u) {
   const input = el('input', {
     type: 'number', min: 0, step: 1, inputmode: 'numeric', 'aria-label': `${u.name} level`,
     onchange: () => setLevel(key, input.valueAsNumber),
   });
   const of = el('span', { class: 'of' });
-  const name = el('span', { class: 'name' }, u.name);
-  const desc = el('span', { class: 'desc' });
+  const row = el('div', { class: 'row' },
+    el('button', { type: 'button', 'aria-label': `Lower ${u.name}`, onclick: () => setLevel(key, level(key) - 1) }, '−'),
+    input,
+    el('button', { type: 'button', 'aria-label': `Raise ${u.name}`, onclick: () => setLevel(key, level(key) + 1) }, '+'),
+    of,
+    el('button', { type: 'button', onclick: () => setLevel(key, Infinity) }, 'Max'));
+  return { row, input, of };
+}
+
+// Refinery and Snowflakes rows show the description like the game does; the name is secondary.
+function card(shop, group, u) {
+  const key = `${shop.id}.${u.id}`;
+  const title = el('span', { class: 'title' });
+  const sub = el('span', { class: 'sub-name' });
+  const { row, input, of } = levelRow(key, u);
   const node = el('div', { class: 'card' },
     el('img', { src: u.icon, alt: '', class: 'px', width: 48, height: 48 }),
-    name, desc,
-    el('div', { class: 'row' },
-      el('button', { type: 'button', 'aria-label': `Lower ${u.name}`, onclick: () => setLevel(key, level(key) - 1) }, '−'),
-      input,
-      el('button', { type: 'button', 'aria-label': `Raise ${u.name}`, onclick: () => setLevel(key, level(key) + 1) }, '+'),
-      of,
-      el('button', { type: 'button', onclick: () => setLevel(key, Infinity) }, 'Max')));
-  cards.set(key, { u, group, el: node, input, of, name, desc });
+    title, sub, row);
+  items.set(key, { kind: 'card', u, group, shop, el: node, input, of, title, sub });
   return node;
 }
 
-const stored = (key) => setup.levels[key] ?? 0;
-// Saved levels stay as entered; what counts is capped by the current max, so turning
-// Corrupted off and on again doesn't lose levels above the normal max.
-const level = (key) => Math.min(stored(key), maxOf(key));
-
-function maxOf(key) {
-  const c = cards.get(key);
-  return isLocked(c.u, c.group) ? 0 : effective(c.u).maxLevel;
-}
-
-function setLevel(key, value) {
-  const v = Math.max(0, Math.min(maxOf(key), Number.isFinite(value) ? Math.round(value) : (value > 0 ? Infinity : 0)));
-  if (v) setup.levels[key] = v; else delete setup.levels[key];
-  save();
-  refresh();
-}
-
-function setGroup(shop, group, value) {
-  for (const u of group.upgrades) {
-    const key = keyOf(shop, u);
-    const v = value === 'max' ? maxOf(key) : 0;
-    if (v) setup.levels[key] = v; else delete setup.levels[key];
+function tree(shop) {
+  const rows = Math.max(...shop.nodes.map((n) => n.row)) + 1;
+  const grid = el('div', { class: 'tree', style: `grid-template-rows: repeat(${rows}, auto)` });
+  const lines = svg('svg', { class: 'links', 'aria-hidden': 'true' });
+  grid.append(lines);
+  for (const n of shop.nodes) {
+    const key = `${shop.id}.${n.id}`;
+    const { row, input, of } = levelRow(key, n);
+    const badges = el('span', { class: 'badges' });
+    const note = el('span', { class: 'note' });
+    const node = el('div', {
+      class: 'node',
+      style: `grid-row: ${n.row + 1}; grid-column: ${(n.col + 1.5) * 2 + 1} / span 2`,
+    },
+      el('div', { class: 'node-head' },
+        el('img', { src: n.icon, alt: '', class: 'px', width: 32, height: 32 }),
+        el('div', {},
+          el('span', { class: 'title' }, n.name, badges),
+          ...n.effectText.map((t) => el('span', { class: 'effect' }, t)))),
+      note, row);
+    items.set(key, { kind: 'node', u: n, shop, el: node, input, of, badges, note });
+    grid.append(node);
   }
-  save();
-  refresh();
+  const keys = shop.nodes.map((n) => `${shop.id}.${n.id}`);
+  return el('div', {},
+    el('div', { class: 'group-head' },
+      el('h2', {}, 'Skill tree'),
+      el('span', { class: 'muted small' }, 'Levels count once the best parent has the required levels; forks allow one pick.'),
+      el('span', { class: 'spacer' }),
+      el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
+      el('button', { type: 'button', onclick: () => setMany(keys, 0) }, 'Clear')),
+    el('div', { class: 'tree-scroll' }, grid));
+}
+
+// Connector lines between tree nodes, lit once the child is open.
+function drawLinks() {
+  for (const shop of data.shops) {
+    if (shop.type !== 'tree') continue;
+    const panel = $(`#shop-${shop.id}`);
+    if (panel.hidden) continue;
+    const grid = panel.querySelector('.tree');
+    const lines = grid.querySelector('.links');
+    const box = grid.getBoundingClientRect();
+    lines.setAttribute('width', box.width);
+    lines.setAttribute('height', box.height);
+    lines.replaceChildren();
+    for (const n of shop.nodes) {
+      const child = items.get(`${shop.id}.${n.id}`);
+      const c = child.el.getBoundingClientRect();
+      const open = !lockReason(`${shop.id}.${n.id}`);
+      for (const p of n.parents) {
+        const r = items.get(`${shop.id}.${p}`).el.getBoundingClientRect();
+        const x1 = r.left + r.width / 2 - box.left, y1 = r.bottom - box.top;
+        const x2 = c.left + c.width / 2 - box.left, y2 = c.top - box.top;
+        const my = (y1 + y2) / 2;
+        lines.append(svg('path', {
+          d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`,
+          class: open ? 'on' : '',
+        }));
+      }
+    }
+  }
 }
 
 // Redraw values, max levels and lock states.
 function refresh() {
+  changed();
   $('#corrupted').checked = corrupted;
-  for (const [key, c] of cards) {
-    const u = effective(c.u);
-    const locked = isLocked(c.u, c.group);
-    const max = locked ? 0 : u.maxLevel;
+  for (const [key, it] of items) {
+    const u = effective(it.u);
+    const reason = lockReason(key);
+    const max = reason ? 0 : u.maxLevel;
     const lv = level(key);
-    c.input.value = lv;
-    c.input.max = max;
-    c.input.disabled = locked;
-    c.el.querySelectorAll('button').forEach((b) => { b.disabled = locked; });
-    c.of.textContent = locked ? 'Corrupted only' : lv >= max ? `max ${max} ✓` : `of ${max}`;
-    c.el.classList.toggle('maxed', !locked && lv >= max);
-    c.el.classList.toggle('locked', locked);
-    c.desc.textContent = u.description ?? '';
-    c.name.replaceChildren(...[u.name,
-      c.u.corruptedOnly && el('span', { class: 'badge corrupt' }, 'Corrupted'),
-      corrupted && c.u.corrupted && el('span', { class: 'badge boost', title: 'Changed in corrupted events' }, 'Boosted'),
-    ].filter(Boolean));
+    it.input.value = lv;
+    it.input.max = max;
+    it.input.disabled = !!reason;
+    it.el.querySelectorAll('.row button').forEach((b) => { b.disabled = !!reason; });
+    it.of.textContent = reason ? '' : lv >= max ? `max ${max} ✓` : `of ${max}`;
+    it.el.classList.toggle('maxed', !reason && lv >= max);
+    it.el.classList.toggle('locked', !!reason);
+    const tags = [
+      it.u.corruptedOnly && el('span', { class: 'badge corrupt' }, 'Corrupted'),
+      corrupted && it.u.corrupted && el('span', { class: 'badge boost', title: 'Changed in corrupted events' }, 'Boosted'),
+    ].filter(Boolean);
+    if (it.kind === 'card') {
+      it.title.replaceChildren(...[u.description || u.name, ...tags]);
+      it.sub.textContent = u.description ? u.name : '';
+    } else {
+      it.badges.replaceChildren(...tags);
+      it.note.textContent = reason ?? `Wave ${it.u.unlockWave}+`;
+      it.note.classList.toggle('lock', !!reason);
+    }
   }
+  drawLinks();
 }
 
 function selectTab(id) {
@@ -156,21 +290,21 @@ function selectTab(id) {
     $(`#tab-${shop.id}`).setAttribute('aria-selected', on);
     $(`#shop-${shop.id}`).hidden = !on;
   }
+  drawLinks();
 }
 
 // What the simulator receives: only levels that count in the current mode.
 function simInput() {
   const upgrades = {};
-  for (const [key] of cards) if (level(key) > 0) upgrades[key] = level(key);
+  for (const [key] of items) if (level(key) > 0) upgrades[key] = level(key);
   return { corrupted, upgrades };
 }
 
+// --- actions ---------------------------------------------------------------------------
+
 function wireActions() {
   $('#corrupted').addEventListener('change', (e) => { corrupted = e.target.checked; refresh(); });
-  $('#max-all').addEventListener('click', () => {
-    for (const [key] of cards) { const m = maxOf(key); if (m) setup.levels[key] = m; }
-    save(); refresh();
-  });
+  $('#max-all').addEventListener('click', () => setMany([...items.keys()], 'max'));
   $('#reset').addEventListener('click', () => {
     if (!confirm('Set every upgrade back to level 0?')) return;
     setup.levels = {};
@@ -197,6 +331,8 @@ function wireActions() {
     }
   });
   $('#import-text').addEventListener('input', () => { $('#import-error').textContent = ''; });
+  let resizeTimer;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawLinks, 100); });
 }
 
 function openImport(text, note = '') {
@@ -219,7 +355,7 @@ function importSetup(text) {
   }
   const levels = {};
   for (const [k, v] of Object.entries(s.levels)) {
-    if (cards.has(k) && Number.isFinite(v) && v > 0) levels[k] = Math.round(v);
+    if (items.has(k) && Number.isFinite(v) && v > 0) levels[k] = Math.round(v);
   }
   setup = { v: 1, levels };
   save();

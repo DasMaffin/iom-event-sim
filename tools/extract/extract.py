@@ -94,7 +94,8 @@ class Extractor:
             elif v[0] == 'ref':
                 out[k] = {'sprite': v[2]} if v[1] == SPRITE else {'asset': v[1], 'index': v[2]}
             elif v[0] == 'array':
-                out[k] = [int(x) if float(x).is_integer() else x for x in v[1]]
+                out[k] = [self.plain({'_': e}, f'{where}.{k}')['_'] if isinstance(e, tuple)
+                          else int(e) if float(e).is_integer() else e for e in v[1]]
             elif v[0] == 'struct':
                 out[k] = self.plain(v[1], f'{where}.{k}')
             else:
@@ -167,7 +168,7 @@ class Extractor:
                 order.append(p['barType'])
             upgrades.setdefault(p['barType'], []).append(p)
         upgrade_groups = [{
-            'title': resources[b]['barName'],
+            'title': f"{resources[b]['barName']} Upgrades",   # as the game heads the section
             'icon': resources[b].get('barIcon'),
             'resource': b,
             'corruptedOnly': bool(resources[b].get('corruptedOnly')),
@@ -190,12 +191,20 @@ class Extractor:
         missing = [p['id'] for p in snow if p['category'] not in {c['category'] for c in categories}]
         if missing:
             self.problems.append(f'snowfall upgrades outside any layout category: {missing}')
+        describe = self.bonus_describer()
+        for p in snow:                      # stat rows are described by event_describe_bonus in game
+            if p.get('kind') == 'stat':
+                p['description'] = describe(p['effect'], p['amountPerLevel'])
+                if isinstance(p.get('corrupted'), dict) and 'amountPerLevel' in p['corrupted']:
+                    p['corrupted']['description'] = describe(p['effect'], p['corrupted']['amountPerLevel'])
+
+        training = self.training(upgrade_icon, describe)
+
         needed = ('id', 'name', 'maxLevel', 'icon')
-        for g in upgrade_groups + snow_groups:
-            for p in g['upgrades']:
-                for k in needed:
-                    if p.get(k) in (None, ''):
-                        self.problems.append(f"{p.get('id')}: missing {k}")
+        for p in [p for g in upgrade_groups + snow_groups for p in g['upgrades']] + training:
+            for k in needed:
+                if p.get(k) in (None, ''):
+                    self.problems.append(f"{p.get('id')}: missing {k}")
 
         return {
             'game': {'name': 'Idle Obelisk Miner', 'version': version},
@@ -206,8 +215,111 @@ class Extractor:
             'shops': [
                 {'id': 'upgrades', 'title': 'Refinery', 'groups': upgrade_groups},
                 {'id': 'snowfall', 'title': 'Snowflakes', 'groups': snow_groups},
+                {'id': 'training', 'title': 'Training', 'type': 'tree', 'nodes': training},
             ],
         }
+
+    # --- bonus text -----------------------------------------------------------------
+    # Pairs each stat key with its label in event_describe_bonus. The function holds the 35
+    # labels and the stat keys as constants; this table only says which goes with which, and
+    # both sides are checked against the binary so a changed game fails loudly.
+    BONUS_LABELS = {
+        'hpMax': ' Max Health', 'hpMaxMult': ' Max Health',
+        'attack': ' Attack Damage', 'attackMult': ' Attack Damage',
+        'tapDamage': ' Resource Tap Damage', 'tapDamageMult': ' Resource Tap Damage',
+        'goldMult': ' Coin Income', 'goldMultSeparate': ' Coin Income', 'goldMultRansom': ' Coin Income',
+        'goldGain': '% Coin Income', 'lifestealAmount': '% Lifesteal Amount', 'hpRegen': '/s Health Regen',
+        'critMult': 'x Crit Damage', 'dodge': '% Dodge', 'attackDelay': 's Attack Time',
+        'refineryCapacity': ' Refinery Queue', 'spawnRate': '% Resource Spawn Rate',
+        'lifesteal': '% Lifesteal Chance', 'enemyAttackDelay': 's Enemy Atk Time',
+        'goldenMult': 'x Golden Resource Multi', 'goldenMultPercent': '% Golden Resource Multi',
+        'accuracy': '% Accuracy', 'autoChance': '% Resource Auto Mine', 'critChance': '% Crit Chance',
+        'armor': ' Armor', 'enemyCritMult': 'x Enemy Crit Dmg', 'maxResources': ' Max Resources On Field',
+        'goldenChance': '% Golden Resource Chance', 'spawnDelay': 's Resource Spawn',
+        'enemyAttack': ' Enemy Attack Damage', 'enemyArmor': ' Enemy Armor', 'refineSpeed': '% Refine Speed',
+    }
+
+    def function_strings(self, func):
+        yy, regs, out = self.yy, {}, []
+        for i in yy.disasm(yy.find(rf'gml_Script_{func}P9C')[0]):
+            ops = i.operands
+            if i.mnemonic == 'adrp':
+                regs[ops[0].reg] = ops[1].imm
+            elif i.mnemonic == 'add' and len(ops) == 3 and ops[2].type == ARM64_OP_IMM and ops[1].reg in regs:
+                v = regs[ops[1].reg] + ops[2].imm
+                if v in yy.consts:
+                    out.append(yy.consts[v])
+        return out
+
+    def bonus_describer(self):
+        strings = self.function_strings('event_describe_bonus')
+        mults = set(self.function_strings('event_is_mult_bonus'))
+        from collections import Counter
+        have, want = Counter(strings), Counter(self.BONUS_LABELS.values())
+        for label, n in want.items():
+            if have[label] < n:
+                self.problems.append(f'event_describe_bonus: label {label!r} missing or changed')
+        keys = set(strings) - set(want)
+        for key in self.BONUS_LABELS:
+            if key not in keys:
+                self.problems.append(f'event_describe_bonus: stat {key!r} no longer handled')
+        new = {k for k in keys if re.fullmatch(r'[a-z][A-Za-z]+', k)} - set(self.BONUS_LABELS)
+        if new:
+            self.problems.append(f'event_describe_bonus handles stats without a label here: {sorted(new)}')
+
+        def num(x):
+            return f'{x:.4f}'.rstrip('0').rstrip('.')
+
+        def describe(stat, amount):
+            if stat not in self.BONUS_LABELS:
+                self.problems.append(f'no bonus label for stat {stat!r}')
+                return ''
+            label = self.BONUS_LABELS[stat]
+            if stat in mults:                     # percent multipliers read "x1.05 Max Health"
+                return f'x{num(1 + amount / 100)}{label}'
+            return f"{'-' if amount < 0 else '+'}{num(abs(amount))}{label}"
+        return describe
+
+    # --- training (skill tree) -----------------------------------------------------
+    def training(self, upgrade_icon, describe):
+        yy = self.yy
+        S = {n: (inside, name) for n, inside, name in yy.structs_of('training_get_stats', SCRIPT_FILE)}
+        nested = {inside: n for n, (inside, _) in S.items() if inside}
+
+        def value(v):
+            if v[0] == 'array':
+                return ('array', [value(e) for e in v[1]])
+            if v[0] == 'obj':
+                return ('struct', obj(v[1], v[2]))
+            return v
+
+        def obj(n, args):
+            fields = {}
+            for k, v in yy.struct_fields(S[n][1]):
+                if k.startswith('___struct___'):
+                    continue
+                if v[0] == 'arg':
+                    v = args[v[1]] if v[1] < len(args) else ('unknown', f'arg{v[1]}')
+                fields[k] = value(v)
+            if n in nested:
+                fields['corrupted'] = ('struct', obj(nested[n], []))
+            return fields
+
+        nodes = []
+        for o in yy.eval_builder('training_get_stats'):
+            fields = dict(yy.struct_fields(S[o[1]][1]))
+            if 'id' not in fields:
+                continue                                    # an effect struct; part of its node
+            p = self.plain(obj(o[1], o[2]), f'training.{o[1]}')
+            p['icon'] = upgrade_icon(p)
+            p['effectText'] = [describe(e['stat'], e['amount']) for e in p.get('effects', [])]
+            nodes.append(p)
+        ids = {n['id'] for n in nodes}
+        for n in nodes:
+            for parent in n.get('parents', []):
+                if parent not in ids:
+                    self.problems.append(f"training.{n['id']}: unknown parent {parent!r}")
+        return nodes
 
 
 def main():
@@ -223,7 +335,8 @@ def main():
     with open(os.path.join(ROOT, 'web', 'data', 'event.json'), 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
     ex.write_icons(os.path.join(ROOT, 'web', 'img', 'icons'))
-    n = sum(len(g['upgrades']) for s in data['shops'] for g in s['groups'])
+    n = sum(len(g['upgrades']) for s in data['shops'] for g in s.get('groups', [])) + \
+        sum(len(s.get('nodes', [])) for s in data['shops'])
     print(f"wrote web/data/event.json: {n} upgrades, {len(ex.icons)} icons (game {version})")
 
 

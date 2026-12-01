@@ -88,8 +88,34 @@ main { padding: 0 24px 24px; }
 .card.maxed { border-color: rgb(94 227 140 / .55); }
 .card.locked { opacity: .45; }
 .card > img { width: 48px; height: 48px; grid-row: span 2; align-self: center; }
-.card .name { font-weight: 600; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.card .desc { color: var(--muted); font-size: 13px; white-space: pre-line; }
+.card .title { font-weight: 600; white-space: pre-line; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; align-self: end; }
+.card .sub-name { color: var(--muted); font-size: 12px; align-self: start; }
+.small { font-size: 12px; }
+
+/* training tree */
+.tree-scroll { overflow-x: auto; padding-bottom: 8px; }
+.tree { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 26px 10px; min-width: 900px; padding: 4px 0; }
+.tree .links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.tree .links path { fill: none; stroke: var(--line); stroke-width: 2; }
+.tree .links path.on { stroke: var(--accent); opacity: .7; }
+.node {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px;
+}
+.node.maxed { border-color: rgb(94 227 140 / .55); }
+.node.locked { opacity: .5; }
+.node-head { display: flex; gap: 8px; align-items: flex-start; }
+.node-head img { width: 32px; height: 32px; flex: none; }
+.node .title { font-weight: 600; display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.node .badges { display: inline-flex; gap: 4px; }
+.node .effect { display: block; color: var(--muted); font-size: 12px; }
+.node .note { font-size: 11px; color: var(--muted); }
+.node .note.lock { color: var(--gold); }
+.node .row { display: flex; align-items: center; gap: 4px; }
+.node .row input { width: 48px; text-align: center; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
+.node .row button { padding: 1px 7px; }
+.node .row .of { color: var(--muted); font-size: 12px; flex: 1; }
+.node.maxed .of { color: var(--max); }
 .card .row { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .card .row input {
   width: 64px; text-align: center; font: inherit; color: var(--text);

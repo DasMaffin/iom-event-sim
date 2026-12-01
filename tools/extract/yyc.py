@@ -22,6 +22,7 @@ from capstone.arm64 import (ARM64_OP_FP, ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_RE
                             ARM64_REG_X0, ARM64_REG_X1)
 from elftools.elf.elffile import ELFFile
 
+DEBUG = bool(os.environ.get('YYC_DEBUG'))
 SET = '_ZN8YYRValueaSERKS_'                                    # YYRValue::operator=(const YYRValue&)
 DIRECT = '_Z24Variable_SetValue_DirectP12YYObjectBaseiiP6RValue'
 CALLER_SAVED = [f'x{k}' for k in range(19)] + [f'd{k}' for k in list(range(8)) + list(range(16, 32))]
@@ -344,6 +345,155 @@ class YYC:
             elif dst and m not in ('cmp', 'tst', 'cbz', 'cbnz', 'tbz', 'tbnz', 'b', 'stp', 'str', 'stur'):
                 R.pop(dst, None)
         return out
+
+    def eval_builder(self, parent):
+        """Replays a parent function that builds nested data (arrays of structs holding arrays...)
+        over a model of its stack. YYC evaluates such literals as an expression stack: each value
+        lands in a stack slot, pointers to the slots are collected into argument lists, and the
+        runtime builds the containers:
+          YYGML_CallLegacyFunction(self, other, result, argc, NewGMLArray|NewGMLObject, args)
+          YYGML_CreateConstantArray(result, self, count, ptr...)
+          YYSetScriptRef(dst, constructor)     (the struct literal's constructor)
+        Returns every object built, in order: [('obj', struct number, [arg values])].
+        Values: ('num', x) | ('str', s) | ('ref', type, i) | ('array', [...]) | ('obj', n, args)
+        | ('ctor', n) | ('unknown', why)."""
+        R = {}
+        M = {}                    # stack offset -> value or ('ptr', location)
+        built = []
+
+        def loc(v):
+            return v if v and v[0] in ('sp', 'addr', 'gsconst', 'slotptr') else None
+
+        def deref(v):
+            if not v:
+                return ('unknown', 'no location')
+            if v[0] == 'sp':
+                return M.get(v[1], ('unknown', f'empty slot sp+{v[1]:#x}'))
+            if v[0] == 'addr':
+                return ('str', self.consts[v[1]]) if v[1] in self.consts else ('unknown', f'global {v[1]:#x}')
+            if v[0] == 'gsconst':
+                return self.gs_const(v[1])
+            if v[0] == 'slotptr':                 # an RValue reached through a pointer kept on the stack
+                return M.get(('p', v[1]), ('unknown', f'nothing stored via {v[1]}'))
+            return ('unknown', str(v))
+
+        def ptr_at(off):
+            p = M.get(off)
+            return deref(p[1]) if p and p[0] == 'ptr' else ('unknown', f'no pointer at sp+{off:#x}')
+
+        for i in self.disasm(self.find(rf'gml_Script_{parent}P9C')[0]):
+            m, ops = i.mnemonic, i.operands
+            dst = self.reg(ops[0].reg) if ops and ops[0].type == ARM64_OP_REG else None
+            if m == 'adrp':
+                R[dst] = ('addr', ops[1].imm)
+                continue
+            if m == 'add' and len(ops) == 3 and ops[2].type == ARM64_OP_IMM:
+                imm = ops[2].imm << (ops[2].shift.value if ops[2].shift.type else 0)
+                src = R.get(self.reg(ops[1].reg)) if self.reg(ops[1].reg) != 'sp' else ('sp', 0)
+                R[dst] = (src[0], src[1] + imm) if src and src[0] in ('sp', 'addr') else None
+                if R[dst] is None:
+                    R.pop(dst)
+                continue
+            if m in ('mov', 'movz', 'movn') and len(ops) == 2 and ops[1].type == ARM64_OP_IMM:
+                R[dst] = ('imm', ops[1].imm & 0xffffffffffffffff)
+                continue
+            if m == 'movk' and R.get(dst, (None,))[0] == 'imm':
+                sh = ops[1].shift.value if ops[1].shift.type else 0
+                R[dst] = ('imm', (R[dst][1] & ~(0xffff << sh)) | (ops[1].imm << sh))
+                continue
+            if m in ('mov', 'fmov') and len(ops) == 2 and ops[1].type == ARM64_OP_REG:
+                src = self.reg(ops[1].reg)
+                v = ('imm', 0) if src == 'xzr' else ('sp', 0) if src == 'sp' else R.get(src)
+                if v is None and src.startswith('x'):
+                    # a pointer set up somewhere we don't model (e.g. static storage in the
+                    # prologue): name it, so writes and reads through it still pair up
+                    v = R[src] = ('slotptr', ('reg', src, i.address))
+                if v:
+                    R[dst] = v
+                else:
+                    R.pop(dst, None)
+                continue
+            if m in ('ldr', 'ldur') and len(ops) == 2 and ops[1].type == ARM64_OP_MEM:
+                base = self.reg(ops[1].mem.base)
+                bv = R.get(base) if base != 'sp' else ('sp', 0)
+                disp = ops[1].mem.disp
+                R.pop(dst, None)
+                if bv and bv[0] == 'addr':
+                    r = self.rel.get(bv[1] + disp)
+                    if isinstance(r, str):
+                        mm = re.search(r'gml_Script____struct___(\d+)_40_', r)
+                        if mm and r.count('struct___') == 1:
+                            R[dst] = ('ctorfn', int(mm.group(1)))
+                        elif r.startswith('g_FUNC_'):
+                            R[dst] = ('gfunc', r[7:])
+                        elif r.startswith('gs_const'):
+                            R[dst] = ('gsconst', r)
+                elif bv and bv[0] == 'gfunc' and disp == 8:
+                    R[dst] = ('funcid', bv[1])
+                elif bv and bv[0] == 'sp' and i.op_str[0] == 'x':
+                    held = M.get(bv[1] + disp)
+                    R[dst] = held[1] if held and held[0] == 'ptr' else ('slotptr', bv[1] + disp)
+                continue
+            if m in ('str', 'stur') and len(ops) == 2 and ops[1].type == ARM64_OP_MEM:
+                base = self.reg(ops[1].mem.base)
+                bv = ('sp', 0) if base == 'sp' else R.get(base)
+                if bv and bv[0] == 'sp' and i.op_str[0] == 'x':
+                    src = self.reg(ops[0].reg)
+                    sv = ('imm', 0) if src == 'xzr' else R.get(src)
+                    off = bv[1] + ops[1].mem.disp
+                    if sv and loc(sv):
+                        M[off] = ('ptr', sv)
+                    elif sv and sv[0] == 'imm':
+                        M[off] = decode_number(sv[1])
+                    else:
+                        M.pop(off, None)
+                continue
+            if m == 'bl':
+                nm = self.callee(ops[0].imm) or ''
+                x = {k: R.get(f'x{k}') for k in range(8)}
+                if DEBUG and ('Legacy' in nm or 'Constant' in nm): print(hex(i.address), nm[:30], x, flush=True)
+                ret = None
+                if nm in (SET, '_ZN8YYRValueaSEPKS_') and x[0] and x[0][0] in ('sp', 'slotptr'):
+                    M[x[0][1] if x[0][0] == 'sp' else ('p', x[0][1])] = deref(x[1])
+                    ret = x[0]
+                elif nm.startswith('_Z14YYSetScriptRef') and x[0] and x[0][0] == 'sp' and x[1] and x[1][0] == 'ctorfn':
+                    M[x[0][1]] = ('ctor', x[1][1])
+                elif nm.startswith('_Z25YYGML_CreateConstantArray') and x[0] and x[0][0] == 'sp':
+                    n = x[2][1] if x[2] and x[2][0] == 'imm' else None
+                    if n is None:
+                        M[x[0][1]] = ('unknown', 'constant array of unknown size')
+                    else:
+                        vals = [deref(x[3 + k]) if k < 5 else ptr_at((k - 5) * 8) for k in range(n)]
+                        M[x[0][1]] = ('array', vals)
+                    ret = x[0]
+                elif nm.startswith('_Z24YYGML_CallLegacyFunction') and x[2] and x[2][0] == 'sp':
+                    argc = x[3][1] if x[3] and x[3][0] == 'imm' else 0
+                    fn = x[4][1] if x[4] and x[4][0] == 'funcid' else '?'
+                    args = [ptr_at(x[5][1] + 8 * k) for k in range(argc)] if x[5] and x[5][0] == 'sp' else []
+                    if fn == 'NewGMLArray':
+                        val = ('array', args)
+                    elif fn == 'NewGMLObject' and args and args[0][0] == 'ctor':
+                        val = ('obj', args[0][1], args[1:])
+                        built.append(val)
+                    else:
+                        val = ('unknown', f'call {fn}')
+                    M[x[2][1]] = val
+                    ret = x[2]
+                for r in CALLER_SAVED:
+                    R.pop(r, None)
+                if ret:
+                    R['x0'] = ret
+                continue
+            if m == 'blr':
+                for r in CALLER_SAVED:
+                    R.pop(r, None)
+                continue
+            if dst and m not in ('cmp', 'tst', 'cbz', 'cbnz', 'tbz', 'tbnz', 'b', 'stp', 'str', 'stur'):
+                R.pop(dst, None)
+            if m == 'ldp':
+                for op in ops[:2]:
+                    R.pop(self.reg(op.reg), None)
+        return built
 
     def structs_of(self, parent, script_file):
         """[(struct number, nested-in number or None, mangled name)] for a parent's struct literals."""

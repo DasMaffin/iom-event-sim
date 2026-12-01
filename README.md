@@ -39,6 +39,11 @@ The game is GameMaker, compiled with YYC: the GML is turned into native ARM64 co
   disassembles those constructors and follows each value into the field slot it's stored in.
   The values are inline doubles, string constants (filled by static initialisers, which we scan),
   `gs_const*` values, or arguments passed from the parent function.
+- Nested data (the Training tree: nodes holding effect lists and parent lists) is built by the
+  parent function through runtime calls (`NewGMLArray`, `NewGMLObject`, constant arrays).
+  `YYC.eval_builder` replays those calls over a model of the function's stack.
+- Effect text ("+4 Max Health", "x1.05 Coin Income") is formatted the way `event_describe_bonus`
+  does it. The extractor checks that every label and stat key it uses is still in that function.
 - The new event lives in the `sfEventNew` script file. The old event's code (`funEvent*`,
   `controllerEvent`) is still in the binary and is ignored.
 - Icons come from `game.droid`'s texture pages (bz2-compressed QOI, GameMaker's variant)

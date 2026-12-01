@@ -184,7 +184,7 @@
    "title": "Refinery",
    "groups": [
     {
-     "title": "Gem Bar",
+     "title": "Gem Bar Upgrades",
      "icon": "img/icons/s109_10.png",
      "resource": 4,
      "corruptedOnly": false,
@@ -341,7 +341,7 @@
      ]
     },
     {
-     "title": "Bauble Bar",
+     "title": "Bauble Bar Upgrades",
      "icon": "img/icons/s109_5.png",
      "resource": 0,
      "corruptedOnly": false,
@@ -445,7 +445,7 @@
      ]
     },
     {
-     "title": "Cookie Bar",
+     "title": "Cookie Bar Upgrades",
      "icon": "img/icons/s109_6.png",
      "resource": 1,
      "corruptedOnly": false,
@@ -545,7 +545,7 @@
      ]
     },
     {
-     "title": "Gingerbread Bar",
+     "title": "Gingerbread Bar Upgrades",
      "icon": "img/icons/s109_7.png",
      "resource": 2,
      "corruptedOnly": false,
@@ -642,7 +642,7 @@
      ]
     },
     {
-     "title": "Sleigh Bell Bar",
+     "title": "Sleigh Bell Bar Upgrades",
      "icon": "img/icons/s109_8.png",
      "resource": 3,
      "corruptedOnly": false,
@@ -742,7 +742,7 @@
      ]
     },
     {
-     "title": "Holly Bar",
+     "title": "Holly Bar Upgrades",
      "icon": "img/icons/s109_9.png",
      "resource": 5,
      "corruptedOnly": true,
@@ -999,7 +999,8 @@
        "corrupted": {
         "maxLevel": 30
        },
-       "icon": "img/icons/s490_0.png"
+       "icon": "img/icons/s490_0.png",
+       "description": "+2 Attack Damage"
       },
       {
        "id": "icy_pick",
@@ -1017,7 +1018,8 @@
        "corrupted": {
         "maxLevel": 30
        },
-       "icon": "img/icons/s490_3.png"
+       "icon": "img/icons/s490_3.png",
+       "description": "+1 Resource Tap Damage"
       },
       {
        "id": "snow_coat",
@@ -1035,7 +1037,8 @@
        "corrupted": {
         "maxLevel": 35
        },
-       "icon": "img/icons/s490_4.png"
+       "icon": "img/icons/s490_4.png",
+       "description": "+6 Max Health"
       },
       {
        "id": "icicle_strike",
@@ -1050,7 +1053,8 @@
        "baseCost": 800,
        "costGrowth": 1.4,
        "maxLevel": 20,
-       "icon": "img/icons/s490_3.png"
+       "icon": "img/icons/s490_3.png",
+       "description": "+0.02x Crit Damage"
       },
       {
        "id": "frost_vigor",
@@ -1066,7 +1070,8 @@
        "costGrowth": 1.4,
        "maxLevel": 15,
        "corruptedOnly": 1,
-       "icon": "img/icons/s490_4.png"
+       "icon": "img/icons/s490_4.png",
+       "description": "x1.02 Max Health"
       },
       {
        "id": "frost_fury",
@@ -1082,7 +1087,8 @@
        "costGrowth": 1.4,
        "maxLevel": 15,
        "corruptedOnly": 1,
-       "icon": "img/icons/s490_0.png"
+       "icon": "img/icons/s490_0.png",
+       "description": "x1.02 Attack Damage"
       },
       {
        "id": "frost_pick",
@@ -1101,7 +1107,8 @@
        "costGrowth": 1.4,
        "maxLevel": 10,
        "corruptedOnly": 1,
-       "icon": "img/icons/s625_0.png"
+       "icon": "img/icons/s625_0.png",
+       "description": "+4% Golden Resource Multi"
       },
       {
        "id": "frost_fortune",
@@ -1120,8 +1127,1111 @@
        "costGrowth": 1.4,
        "maxLevel": 10,
        "corruptedOnly": 1,
-       "icon": "img/icons/s476_0.png"
+       "icon": "img/icons/s476_0.png",
+       "description": "x1.03 Coin Income"
       }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "training",
+   "title": "Training",
+   "type": "tree",
+   "nodes": [
+    {
+     "id": "vitality",
+     "name": "Vitality",
+     "effects": [
+      {
+       "stat": "hpMax",
+       "amount": 4
+      }
+     ],
+     "baseCost": 40,
+     "costGrowth": 1.15,
+     "maxLevel": 30,
+     "unlockWave": 1,
+     "iconFrame": 4,
+     "col": 0,
+     "row": 0,
+     "parents": [],
+     "requires": 1,
+     "corrupted": {
+      "maxLevel": 99
+     },
+     "icon": "img/icons/s490_4.png",
+     "effectText": [
+      "+4 Max Health"
+     ]
+    },
+    {
+     "id": "strength",
+     "name": "Strength",
+     "effects": [
+      {
+       "stat": "attack",
+       "amount": 1
+      }
+     ],
+     "baseCost": 80,
+     "costGrowth": 1.15,
+     "maxLevel": 20,
+     "unlockWave": 1,
+     "iconFrame": 0,
+     "col": -1,
+     "row": 1,
+     "parents": [
+      "vitality"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s490_0.png",
+     "effectText": [
+      "+1 Attack Damage"
+     ]
+    },
+    {
+     "id": "swiftness",
+     "name": "Swiftness",
+     "effects": [
+      {
+       "stat": "attackDelay",
+       "amount": -0.02
+      }
+     ],
+     "baseCost": 110,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 1,
+     "iconFrame": 1,
+     "col": 1,
+     "row": 1,
+     "parents": [
+      "vitality"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s490_1.png",
+     "effectText": [
+      "-0.02s Attack Time"
+     ]
+    },
+    {
+     "id": "toughness",
+     "name": "Toughness",
+     "effects": [
+      {
+       "stat": "armor",
+       "amount": 1
+      }
+     ],
+     "baseCost": 300,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 3,
+     "iconFrame": 11,
+     "col": -1.5,
+     "row": 2,
+     "parents": [
+      "strength"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "+1 Armor"
+     ]
+    },
+    {
+     "id": "prospector",
+     "name": "Prospector",
+     "effects": [
+      {
+       "stat": "goldGain",
+       "amount": 3
+      }
+     ],
+     "baseCost": 220,
+     "costGrowth": 1.2,
+     "maxLevel": 25,
+     "unlockWave": 3,
+     "iconSprite": {
+      "sprite": 476
+     },
+     "iconFrame": 0,
+     "col": -0.5,
+     "row": 2,
+     "parents": [
+      "strength"
+     ],
+     "requires": 3,
+     "icon": "img/icons/s476_0.png",
+     "effectText": [
+      "+3% Coin Income"
+     ]
+    },
+    {
+     "id": "keen_eye",
+     "name": "Keen Eye",
+     "effects": [
+      {
+       "stat": "accuracy",
+       "amount": 1
+      }
+     ],
+     "baseCost": 240,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 3,
+     "iconFrame": 2,
+     "col": 0.5,
+     "row": 2,
+     "parents": [
+      "swiftness"
+     ],
+     "requires": 3,
+     "icon": "img/icons/s490_2.png",
+     "effectText": [
+      "+1% Accuracy"
+     ]
+    },
+    {
+     "id": "precision",
+     "name": "Precision",
+     "effects": [
+      {
+       "stat": "critChance",
+       "amount": 1
+      }
+     ],
+     "baseCost": 200,
+     "costGrowth": 1.2,
+     "maxLevel": 25,
+     "unlockWave": 3,
+     "iconFrame": 2,
+     "col": 1.5,
+     "row": 2,
+     "parents": [
+      "swiftness"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_2.png",
+     "effectText": [
+      "+1% Crit Chance"
+     ]
+    },
+    {
+     "id": "elf_employees",
+     "name": "Elf Employees",
+     "effects": [
+      {
+       "stat": "autoChance",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 700,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 6,
+     "iconFrame": 9,
+     "col": -1.5,
+     "row": 3,
+     "parents": [
+      "toughness"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_9.png",
+     "effectText": [
+      "+0.5% Resource Auto Mine"
+     ]
+    },
+    {
+     "id": "bigger_barrels",
+     "name": "Shiny Decorations",
+     "effects": [
+      {
+       "stat": "goldenChance",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 500,
+     "costGrowth": 1.25,
+     "maxLevel": 10,
+     "unlockWave": 6,
+     "iconSprite": {
+      "sprite": 623
+     },
+     "iconFrame": 0,
+     "col": -0.5,
+     "row": 3,
+     "parents": [
+      "prospector"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s623_0.png",
+     "effectText": [
+      "+0.5% Golden Resource Chance"
+     ]
+    },
+    {
+     "id": "armor_shred",
+     "name": "Armor Shred",
+     "effects": [
+      {
+       "stat": "enemyArmor",
+       "amount": -1
+      }
+     ],
+     "baseCost": 650,
+     "costGrowth": 1.25,
+     "maxLevel": 10,
+     "unlockWave": 6,
+     "iconFrame": 11,
+     "col": 0.5,
+     "row": 3,
+     "parents": [
+      "keen_eye"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "-1 Enemy Armor"
+     ]
+    },
+    {
+     "id": "ferocity",
+     "name": "Ferocity",
+     "effects": [
+      {
+       "stat": "critMult",
+       "amount": 0.05
+      }
+     ],
+     "baseCost": 800,
+     "costGrowth": 1.2,
+     "maxLevel": 25,
+     "unlockWave": 6,
+     "iconFrame": 3,
+     "col": 1.5,
+     "row": 3,
+     "parents": [
+      "precision"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "+0.05x Crit Damage"
+     ]
+    },
+    {
+     "id": "footwork",
+     "name": "Footwork",
+     "effects": [
+      {
+       "stat": "dodge",
+       "amount": 1
+      }
+     ],
+     "baseCost": 1100,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 9,
+     "iconFrame": 8,
+     "col": -1.5,
+     "row": 4,
+     "parents": [
+      "elf_employees"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_8.png",
+     "effectText": [
+      "+1% Dodge"
+     ]
+    },
+    {
+     "id": "grit",
+     "name": "Miner's Grit",
+     "effects": [
+      {
+       "stat": "tapDamage",
+       "amount": 1
+      }
+     ],
+     "baseCost": 1000,
+     "costGrowth": 1.25,
+     "maxLevel": 15,
+     "unlockWave": 9,
+     "iconFrame": 3,
+     "col": -0.5,
+     "row": 4,
+     "parents": [
+      "bigger_barrels"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "+1 Resource Tap Damage"
+     ]
+    },
+    {
+     "id": "bloodlust",
+     "name": "Bloodlust",
+     "effects": [
+      {
+       "stat": "lifesteal",
+       "amount": 0.3
+      }
+     ],
+     "baseCost": 900,
+     "costGrowth": 1.25,
+     "maxLevel": 15,
+     "unlockWave": 9,
+     "iconFrame": 7,
+     "col": 0.5,
+     "row": 4,
+     "parents": [
+      "armor_shred"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_7.png",
+     "effectText": [
+      "+0.3% Lifesteal Chance"
+     ]
+    },
+    {
+     "id": "weary_enemies",
+     "name": "Weary Enemies",
+     "effects": [
+      {
+       "stat": "enemyAttack",
+       "amount": -1
+      }
+     ],
+     "baseCost": 1100,
+     "costGrowth": 1.25,
+     "maxLevel": 15,
+     "unlockWave": 9,
+     "iconFrame": 8,
+     "col": 1.5,
+     "row": 4,
+     "parents": [
+      "ferocity"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_8.png",
+     "effectText": [
+      "-1 Enemy Attack Damage"
+     ]
+    },
+    {
+     "id": "juggernaut",
+     "name": "Juggernaut",
+     "effects": [
+      {
+       "stat": "hpMax",
+       "amount": 80
+      }
+     ],
+     "baseCost": 8000,
+     "costGrowth": 1,
+     "maxLevel": 1,
+     "unlockWave": 13,
+     "iconFrame": 4,
+     "col": -1.5,
+     "row": 5,
+     "parents": [
+      "footwork",
+      "grit"
+     ],
+     "requires": 10,
+     "exclusiveGroup": "left_fork",
+     "icon": "img/icons/s490_4.png",
+     "effectText": [
+      "+80 Max Health"
+     ]
+    },
+    {
+     "id": "golden_touch",
+     "name": "Golden Touch",
+     "effects": [
+      {
+       "stat": "goldMultSeparate",
+       "amount": 20
+      }
+     ],
+     "baseCost": 10000,
+     "costGrowth": 1,
+     "maxLevel": 1,
+     "unlockWave": 13,
+     "iconSprite": {
+      "sprite": 476
+     },
+     "iconFrame": 0,
+     "col": -0.5,
+     "row": 5,
+     "parents": [
+      "footwork",
+      "grit"
+     ],
+     "requires": 10,
+     "exclusiveGroup": "left_fork",
+     "icon": "img/icons/s476_0.png",
+     "effectText": [
+      "x1.2 Coin Income"
+     ]
+    },
+    {
+     "id": "berserker",
+     "name": "Berserker",
+     "effects": [
+      {
+       "stat": "attackDelay",
+       "amount": -0.25
+      }
+     ],
+     "baseCost": 5000,
+     "costGrowth": 1,
+     "maxLevel": 1,
+     "unlockWave": 13,
+     "iconFrame": 1,
+     "col": 0.5,
+     "row": 5,
+     "parents": [
+      "bloodlust",
+      "weary_enemies"
+     ],
+     "requires": 10,
+     "exclusiveGroup": "right_fork",
+     "icon": "img/icons/s490_1.png",
+     "effectText": [
+      "-0.25s Attack Time"
+     ]
+    },
+    {
+     "id": "executioner",
+     "name": "Executioner",
+     "effects": [
+      {
+       "stat": "critMult",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 7000,
+     "costGrowth": 1,
+     "maxLevel": 1,
+     "unlockWave": 13,
+     "iconFrame": 3,
+     "col": 1.5,
+     "row": 5,
+     "parents": [
+      "bloodlust",
+      "weary_enemies"
+     ],
+     "requires": 10,
+     "exclusiveGroup": "right_fork",
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "+0.5x Crit Damage"
+     ]
+    },
+    {
+     "id": "gingerbread_armor",
+     "name": "Gingerbread Armor",
+     "effects": [
+      {
+       "stat": "hpMax",
+       "amount": 3
+      },
+      {
+       "stat": "armor",
+       "amount": 1
+      }
+     ],
+     "baseCost": 4000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 15,
+     "iconFrame": 11,
+     "col": -1.5,
+     "row": 6,
+     "parents": [
+      "juggernaut",
+      "golden_touch"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "+3 Max Health",
+      "+1 Armor"
+     ]
+    },
+    {
+     "id": "dowsing_bells",
+     "name": "Dowsing Bells",
+     "effects": [
+      {
+       "stat": "goldGain",
+       "amount": 5
+      },
+      {
+       "stat": "spawnDelay",
+       "amount": -0.2
+      }
+     ],
+     "baseCost": 6000,
+     "costGrowth": 1.25,
+     "maxLevel": 10,
+     "unlockWave": 15,
+     "iconSprite": {
+      "sprite": 476
+     },
+     "iconFrame": 0,
+     "col": -0.5,
+     "row": 6,
+     "parents": [
+      "juggernaut",
+      "golden_touch"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s476_0.png",
+     "effectText": [
+      "+5% Coin Income",
+      "-0.2s Resource Spawn"
+     ]
+    },
+    {
+     "id": "recovery",
+     "name": "Recovery",
+     "effects": [
+      {
+       "stat": "hpRegen",
+       "amount": 0.2
+      }
+     ],
+     "baseCost": 1800,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 15,
+     "iconFrame": 15,
+     "col": 0.5,
+     "row": 6,
+     "parents": [
+      "berserker",
+      "executioner"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s490_15.png",
+     "effectText": [
+      "+0.2/s Health Regen"
+     ]
+    },
+    {
+     "id": "ice_plating",
+     "name": "Ice Plating",
+     "effects": [
+      {
+       "stat": "enemyCritMult",
+       "amount": -0.05
+      }
+     ],
+     "baseCost": 3000,
+     "costGrowth": 1.25,
+     "maxLevel": 10,
+     "unlockWave": 15,
+     "iconFrame": 11,
+     "col": 1.5,
+     "row": 6,
+     "parents": [
+      "berserker",
+      "executioner"
+     ],
+     "requires": 1,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "-0.05x Enemy Crit Dmg"
+     ]
+    },
+    {
+     "id": "quick_step",
+     "name": "Quick Step",
+     "effects": [
+      {
+       "stat": "dodge",
+       "amount": 0.5
+      },
+      {
+       "stat": "accuracy",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 11000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 18,
+     "iconFrame": 8,
+     "col": -1.5,
+     "row": 7,
+     "parents": [
+      "gingerbread_armor",
+      "dowsing_bells"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_8.png",
+     "effectText": [
+      "+0.5% Dodge",
+      "+0.5% Accuracy"
+     ]
+    },
+    {
+     "id": "family_business",
+     "name": "Family Business",
+     "effects": [
+      {
+       "stat": "autoChance",
+       "amount": 0.5
+      },
+      {
+       "stat": "refineSpeed",
+       "amount": 2
+      }
+     ],
+     "baseCost": 9000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 18,
+     "iconFrame": 10,
+     "col": -0.5,
+     "row": 7,
+     "parents": [
+      "gingerbread_armor",
+      "dowsing_bells"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_10.png",
+     "effectText": [
+      "+0.5% Resource Auto Mine",
+      "+2% Refine Speed"
+     ]
+    },
+    {
+     "id": "lighter_blade",
+     "name": "Lighter Blade",
+     "effects": [
+      {
+       "stat": "attackDelay",
+       "amount": -0.03
+      },
+      {
+       "stat": "attack",
+       "amount": 1
+      }
+     ],
+     "baseCost": 17000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 18,
+     "iconFrame": 1,
+     "col": 0.5,
+     "row": 7,
+     "parents": [
+      "recovery",
+      "ice_plating"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_1.png",
+     "effectText": [
+      "-0.03s Attack Time",
+      "+1 Attack Damage"
+     ]
+    },
+    {
+     "id": "enemy_of_christmas",
+     "name": "Enemy of Christmas",
+     "effects": [
+      {
+       "stat": "attack",
+       "amount": 2
+      },
+      {
+       "stat": "critChance",
+       "amount": 1
+      }
+     ],
+     "baseCost": 15000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 18,
+     "iconFrame": 0,
+     "col": 1.5,
+     "row": 7,
+     "parents": [
+      "recovery",
+      "ice_plating"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_0.png",
+     "effectText": [
+      "+2 Attack Damage",
+      "+1% Crit Chance"
+     ]
+    },
+    {
+     "id": "bigger_body",
+     "name": "Bigger Body",
+     "effects": [
+      {
+       "stat": "hpMax",
+       "amount": 8
+      }
+     ],
+     "baseCost": 35000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 22,
+     "iconFrame": 4,
+     "col": -1.5,
+     "row": 8,
+     "parents": [
+      "quick_step"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_4.png",
+     "effectText": [
+      "+8 Max Health"
+     ]
+    },
+    {
+     "id": "bauble_knuckles",
+     "name": "Bauble Knuckles",
+     "effects": [
+      {
+       "stat": "tapDamage",
+       "amount": 1
+      },
+      {
+       "stat": "spawnDelay",
+       "amount": -0.1
+      }
+     ],
+     "baseCost": 40000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 22,
+     "iconFrame": 3,
+     "col": -0.5,
+     "row": 8,
+     "parents": [
+      "family_business"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "+1 Resource Tap Damage",
+      "-0.1s Resource Spawn"
+     ]
+    },
+    {
+     "id": "power_sap",
+     "name": "Power Sap",
+     "effects": [
+      {
+       "stat": "enemyAttack",
+       "amount": -1
+      },
+      {
+       "stat": "enemyCritMult",
+       "amount": -0.02
+      }
+     ],
+     "baseCost": 44000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 22,
+     "iconFrame": 11,
+     "col": 0.5,
+     "row": 8,
+     "parents": [
+      "lighter_blade"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "-1 Enemy Attack Damage",
+      "-0.02x Enemy Crit Dmg"
+     ]
+    },
+    {
+     "id": "gingerbread_leech",
+     "name": "Gingerbread Leech",
+     "effects": [
+      {
+       "stat": "lifestealAmount",
+       "amount": 0.5
+      },
+      {
+       "stat": "enemyAttackDelay",
+       "amount": 0.02
+      }
+     ],
+     "baseCost": 48000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 22,
+     "iconFrame": 7,
+     "col": 1.5,
+     "row": 8,
+     "parents": [
+      "enemy_of_christmas"
+     ],
+     "requires": 5,
+     "icon": "img/icons/s490_7.png",
+     "effectText": [
+      "+0.5% Lifesteal Amount",
+      "+0.02s Enemy Atk Time"
+     ]
+    },
+    {
+     "id": "krampus_armor",
+     "name": "Krampus Armor",
+     "effects": [
+      {
+       "stat": "hpMaxMult",
+       "amount": 5
+      },
+      {
+       "stat": "armor",
+       "amount": 2
+      }
+     ],
+     "baseCost": 150000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 26,
+     "iconFrame": 11,
+     "col": -1.5,
+     "row": 9,
+     "parents": [
+      "bigger_body"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_11.png",
+     "effectText": [
+      "x1.05 Max Health",
+      "+2 Armor"
+     ]
+    },
+    {
+     "id": "twisted_tools",
+     "name": "Twisted Tools",
+     "effects": [
+      {
+       "stat": "tapDamageMult",
+       "amount": 5
+      },
+      {
+       "stat": "goldMult",
+       "amount": 3
+      }
+     ],
+     "baseCost": 120000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 26,
+     "iconFrame": 3,
+     "col": -0.5,
+     "row": 9,
+     "parents": [
+      "bauble_knuckles"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "x1.05 Resource Tap Damage",
+      "x1.03 Coin Income"
+     ]
+    },
+    {
+     "id": "songbirds_melody",
+     "name": "Songbird's Melody",
+     "effects": [
+      {
+       "stat": "attack",
+       "amount": 4
+      },
+      {
+       "stat": "enemyAttack",
+       "amount": -2
+      }
+     ],
+     "baseCost": 160000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 26,
+     "iconFrame": 8,
+     "col": 0.5,
+     "row": 9,
+     "parents": [
+      "power_sap"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_8.png",
+     "effectText": [
+      "+4 Attack Damage",
+      "-2 Enemy Attack Damage"
+     ]
+    },
+    {
+     "id": "yule_power",
+     "name": "Yule Power",
+     "effects": [
+      {
+       "stat": "attackMult",
+       "amount": 3
+      },
+      {
+       "stat": "hpRegen",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 140000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 26,
+     "iconFrame": 0,
+     "col": 1.5,
+     "row": 9,
+     "parents": [
+      "gingerbread_leech"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_0.png",
+     "effectText": [
+      "x1.03 Attack Damage",
+      "+0.5/s Health Regen"
+     ]
+    },
+    {
+     "id": "magic_hat",
+     "name": "Magic Hat",
+     "effects": [
+      {
+       "stat": "hpMaxMult",
+       "amount": 10
+      },
+      {
+       "stat": "dodge",
+       "amount": 0.5
+      }
+     ],
+     "baseCost": 600000,
+     "costGrowth": 1.2,
+     "maxLevel": 10,
+     "unlockWave": 30,
+     "iconFrame": 4,
+     "col": -1.5,
+     "row": 10,
+     "parents": [
+      "krampus_armor"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_4.png",
+     "effectText": [
+      "x1.1 Max Health",
+      "+0.5% Dodge"
+     ]
+    },
+    {
+     "id": "snowy_warehouse",
+     "name": "Snowy Warehouse",
+     "effects": [
+      {
+       "stat": "goldenMultPercent",
+       "amount": 5
+      }
+     ],
+     "baseCost": 500000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 30,
+     "iconSprite": {
+      "sprite": 625
+     },
+     "iconFrame": 0,
+     "col": -0.5,
+     "row": 10,
+     "parents": [
+      "twisted_tools"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s625_0.png",
+     "effectText": [
+      "+5% Golden Resource Multi"
+     ]
+    },
+    {
+     "id": "enchanted_coal",
+     "name": "Enchanted Coal",
+     "effects": [
+      {
+       "stat": "attack",
+       "amount": 5
+      },
+      {
+       "stat": "critMult",
+       "amount": 0.1
+      }
+     ],
+     "baseCost": 575000,
+     "costGrowth": 1.2,
+     "maxLevel": 15,
+     "unlockWave": 30,
+     "iconFrame": 3,
+     "col": 0.5,
+     "row": 10,
+     "parents": [
+      "songbirds_melody"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_3.png",
+     "effectText": [
+      "+5 Attack Damage",
+      "+0.1x Crit Damage"
+     ]
+    },
+    {
+     "id": "healing_cookies",
+     "name": "Healing Cookies",
+     "effects": [
+      {
+       "stat": "hpRegen",
+       "amount": 1
+      },
+      {
+       "stat": "lifesteal",
+       "amount": 0.1
+      }
+     ],
+     "baseCost": 525000,
+     "costGrowth": 1.2,
+     "maxLevel": 20,
+     "unlockWave": 30,
+     "iconFrame": 9,
+     "col": 1.5,
+     "row": 10,
+     "parents": [
+      "yule_power"
+     ],
+     "requires": 5,
+     "corruptedOnly": 1,
+     "icon": "img/icons/s490_9.png",
+     "effectText": [
+      "+1/s Health Regen",
+      "+0.1% Lifesteal Chance"
      ]
     }
    ]
