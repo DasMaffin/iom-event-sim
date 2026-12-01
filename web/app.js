@@ -260,7 +260,8 @@ async function initSim() {
 }
 
 async function main() {
-  data = await (await fetch('data/event.json')).json();
+  // revalidate every load: Pages lets browsers reuse files for 10 minutes, too long after an event update
+  data = await (await fetch('data/event.json', { cache: 'no-cache' })).json();
   $('#source').textContent = `${data.event.theme ?? 'Current'} event · game ${data.game.version} · data extracted ${data.extracted}`;
   render();
   wireActions();
