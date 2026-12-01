@@ -69,7 +69,18 @@ on one enemy, a 300 s limit per wave, health carried from wave to wave. It runs 
 dies. Each rule in the file names the game function it was read from. The page adds up the stat
 bonuses from your setup (as `event_get_bonuses` does) and passes them in.
 
-Not simulated yet: snowballs and blizzards.
+**Snowfall and snowballs.** The snowfall runs in the same ticks as the fight. The first flake
+comes after 3 s, then one every 12–20 s (Flurry shortens that), with at most 10 falling at once.
+Snowflake Auto Catch decides which flakes get caught. With Snowball bought, every 10th catch
+throws a snowball at the start of the next tick. It rolls 8 cells/s along the path and hits
+each enemy it reaches once for (attack − armor) × 2. It can't miss or crit. Blizzard adds 10
+flakes on 0.5% of catches. The **Tap all flakes** switch (off by default) assumes you tap every
+flake auto catch misses. The snowfall starts fresh with each run. The snowfall area's height
+depends on the device's screen; the sim assumes 1000 px. That only shifts when a flake is
+caught by a few seconds, not how many are caught.
+
+There's no game-speed upgrade in this event: fights always tick at 1/60 s, and Corrupted
+only plays them faster in real time. Game time includes the short wait after each wave.
 
 **Speed.** Between events (an attack, a regen point, reaching a cell, the timeout) a tick only
 moves timers, so the simulator jumps from event to event. It finds each event's tick by
