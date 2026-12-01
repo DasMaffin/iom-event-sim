@@ -141,7 +141,7 @@ pub struct Stats {
     pub attack_delay: f64,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WaveLog {
     pub wave: u32,
@@ -153,7 +153,7 @@ pub struct WaveLog {
     pub gold: f64,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     pub seed: u64,
@@ -595,15 +595,324 @@ impl Wave {
     }
 }
 
+// --- the fast path: jump from event to event -----------------------------------------------
+//
+// Between events (an attack, a regen point, reaching a cell, the timeout) a tick only moves
+// timers. Every timer starts from a known value and repeats the same float operations, so the
+// tick each event lands on is precomputed once by doing exactly those operations; nothing is
+// approximated. `play_wave_ticks` (the tick-by-tick reference) must give identical reports.
+
+/// Ticks of one attack timer starting at 0: `t -= dt; if t <= 0 { t += delay; attack }`.
+struct AttackTable {
+    timer: f64,
+    j: u32,
+    delay: f64,
+    hits: Vec<u32>,
+}
+
+/// Regen accumulator of one rate: gains (active tick count, whole points) in order.
+struct RegenTable {
+    rdt: f64,
+    acc: f64,
+    n: u32,
+    gains: Vec<(u32, f64)>,
+}
+
+pub struct Tables {
+    dt: f64,
+    /// Wave timer after k ticks (also the fight timer after k ticks on one enemy).
+    wave_timer: Vec<f64>,
+    /// First tick of a wave on which the timeout hits.
+    timeout_tick: u32,
+    /// Tick (counting the walk's first tick as 1) on which the n-th cell is reached.
+    arrive: Vec<u32>,
+    /// Ticks the controller waits after a clear.
+    end_ticks: u32,
+    attack: Vec<AttackTable>,
+    attack_ids: BTreeMap<u64, usize>,
+    regen: Vec<RegenTable>,
+    regen_ids: BTreeMap<u64, usize>,
+}
+
+impl Tables {
+    pub fn new(c: &Combat) -> Tables {
+        let dt = c.tick_seconds;
+        let mut wave_timer = vec![0.0];
+        let mut t = 0.0;
+        loop {
+            t += dt;
+            wave_timer.push(t);
+            if t >= c.enrage.wave_timeout {
+                break;
+            }
+        }
+        let timeout_tick = (wave_timer.len() - 1) as u32;
+        // the same float steps as Wave::walk, from a standing start, never stopping
+        let cells = (2 * c.path_rows + 2).max(4) as usize;
+        let mut arrive = vec![0u32];
+        let (mut mp, mut tick) = (0.0f64, 0u32);
+        while arrive.len() <= cells {
+            tick += 1;
+            let mut left = dt;
+            loop {
+                let need = (1.0 - mp) / c.move_speed;
+                if left < need {
+                    mp += c.move_speed * left;
+                    break;
+                }
+                left -= need;
+                mp = 0.0;
+                arrive.push(tick);
+                if arrive.len() > cells {
+                    break;
+                }
+            }
+        }
+        let (mut end_ticks, mut e) = (0u32, c.wave_end_seconds);
+        loop {
+            end_ticks += 1;
+            e -= dt;
+            if e < 0.0 {
+                break;
+            }
+        }
+        Tables {
+            dt,
+            wave_timer,
+            timeout_tick,
+            arrive,
+            end_ticks,
+            attack: Vec::new(),
+            attack_ids: BTreeMap::new(),
+            regen: Vec::new(),
+            regen_ids: BTreeMap::new(),
+        }
+    }
+
+    fn attack_id(&mut self, delay: f64) -> usize {
+        let n = self.attack.len();
+        let id = *self.attack_ids.entry(delay.to_bits()).or_insert(n);
+        if id == n {
+            self.attack.push(AttackTable { timer: 0.0, j: 0, delay, hits: Vec::new() });
+        }
+        id
+    }
+
+    /// The tick (from the fight's start) of attack number i.
+    fn hit(&mut self, id: usize, i: usize) -> u32 {
+        let dt = self.dt;
+        let a = &mut self.attack[id];
+        while a.hits.len() <= i {
+            a.j += 1;
+            a.timer -= dt;
+            if a.timer <= 0.0 {
+                a.timer += a.delay;
+                a.hits.push(a.j);
+            }
+        }
+        a.hits[i]
+    }
+
+    fn regen_id(&mut self, rate: f64) -> usize {
+        let n = self.regen.len();
+        let id = *self.regen_ids.entry(rate.to_bits()).or_insert(n);
+        if id == n {
+            self.regen.push(RegenTable { rdt: rate * self.dt, acc: 0.0, n: 0, gains: Vec::new() });
+        }
+        id
+    }
+
+    /// Regen gain number i if it comes within max_n active ticks.
+    fn gain(&mut self, id: usize, i: usize, max_n: u32) -> Option<(u32, f64)> {
+        let r = &mut self.regen[id];
+        while r.gains.len() <= i {
+            if r.n >= max_n {
+                return None;
+            }
+            r.n += 1;
+            r.acc += r.rdt;
+            let whole = r.acc.floor();
+            if whole > 0.0 {
+                r.acc -= whole;
+                r.gains.push((r.n, whole));
+            }
+        }
+        Some(r.gains[i])
+    }
+}
+
+/// Where one unit's regen stands: ticks it was active, gains taken, last tick applied.
+struct Regen {
+    id: Option<usize>,
+    n: u32,
+    gi: usize,
+    last: u32,
+}
+
+impl Regen {
+    fn new(tables: &mut Tables, u: &Unit, now: u32) -> Regen {
+        let id = if u.hp_regen > 0.0 { Some(tables.regen_id(u.hp_regen)) } else { None };
+        Regen { id, n: 0, gi: 0, last: now }
+    }
+
+    /// Applies regen for every tick up to and including t (regen runs only below max health).
+    fn advance(&mut self, tables: &mut Tables, u: &mut Unit, t: u32) {
+        let Some(id) = self.id else { return };
+        while self.last < t {
+            if !(u.hp > 0.0 && u.hp < u.hp_max) {
+                self.last = t;
+                return;
+            }
+            let room = t - self.last;
+            match tables.gain(id, self.gi, self.n + room) {
+                Some((gn, whole)) if gn - self.n <= room => {
+                    self.last += gn - self.n;
+                    self.n = gn;
+                    u.hp = u.hp_max.min(u.hp + whole);
+                    self.gi += 1;
+                }
+                _ => {
+                    self.n += room;
+                    self.last = t;
+                }
+            }
+        }
+    }
+}
+
+fn time_out(w: &mut Wave, regen: &mut Regen, tables: &mut Tables) -> u32 {
+    let timeout = tables.timeout_tick;
+    regen.advance(tables, &mut w.player, timeout - 1);
+    w.dead = true;
+    w.timed_out = true;
+    timeout
+}
+
+/// One wave, event to event. Returns the ticks it took.
+fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, tables: &mut Tables) -> u32 {
+    let timeout = tables.timeout_tick;
+    let mut regen = Regen::new(tables, &w.player, 0);
+    let mut k = 0u32; // ticks done
+    let mut next = 0usize; // next enemy (they stand in path order and die in order)
+    loop {
+        // walk to the cell before the next enemy, or to the end of the path
+        let target = if next < w.enemies.len() { w.enemies[next].path_index - 1 } else { w.cells - 1 };
+        let arrival = k + tables.arrive[(target - w.player.path_index) as usize];
+        if arrival >= timeout {
+            return time_out(w, &mut regen, tables);
+        }
+        regen.advance(tables, &mut w.player, arrival);
+        w.player.path_index = target;
+        k = arrival;
+        if next >= w.enemies.len() {
+            let end = arrival + tables.end_ticks; // cleared; the controller waits, regen goes on
+            if end >= timeout {
+                return time_out(w, &mut regen, tables);
+            }
+            regen.advance(tables, &mut w.player, end);
+            return end;
+        }
+        // fight: both attack timers start at 0 on arrival, the enemy's turn comes first
+        let start = k;
+        let pid = tables.attack_id(c.min_attack_delay.max(w.player.attack_delay));
+        let eid = tables.attack_id(c.min_attack_delay.max(w.enemies[next].attack_delay));
+        let mut eregen = Regen::new(tables, &w.enemies[next], start);
+        let (mut pi, mut ei) = (0usize, 0usize);
+        loop {
+            let jp = tables.hit(pid, pi);
+            let je = tables.hit(eid, ei);
+            let j = jp.min(je);
+            let t = start + j;
+            if t >= timeout {
+                return time_out(w, &mut regen, tables);
+            }
+            regen.advance(tables, &mut w.player, t);
+            eregen.advance(tables, &mut w.enemies[next], t);
+            if je == j {
+                ei += 1;
+                let e = &mut w.enemies[next];
+                let over = tables.wave_timer[j as usize] - c.enrage.start_seconds;
+                if over >= 0.0 {
+                    e.damage_mult = 1.0 + over * c.enrage.per_second;
+                }
+                let (hit, died) = resolve_attack(e, &mut w.player, rng);
+                if hit {
+                    w.hits_taken += 1;
+                } else {
+                    w.hits_dodged += 1;
+                }
+                if died {
+                    w.dead = true;
+                    w.killed_by = Some(e.name.clone());
+                    return t;
+                }
+            }
+            if jp == j {
+                pi += 1;
+                let (_, died) = resolve_attack(&mut w.player, &mut w.enemies[next], rng);
+                if died {
+                    let e = &w.enemies[next];
+                    w.player.gold_value += round(e.gold_value * w.gold_mult);
+                    w.kills += 1;
+                    if e.is_boss {
+                        w.bosses += 1;
+                    }
+                    next += 1;
+                    k = t;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// One wave, tick by tick, the way battlefield_tick and the controller run it. The reference
+/// the fast path is tested against.
+fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng) -> u32 {
+    let dt = c.tick_seconds;
+    let mut ticks = 0u32;
+    // the controller notices a clear after the tick and waits waveEndSeconds,
+    // ticking on (regen) until the timer drops below zero
+    let mut end_timer: Option<f64> = None;
+    loop {
+        w.tick(c, rng);
+        ticks += 1;
+        if w.dead {
+            return ticks;
+        }
+        match end_timer {
+            None if w.cleared() => end_timer = Some(c.wave_end_seconds),
+            Some(t) => {
+                let t = t - dt;
+                if t < 0.0 {
+                    return ticks;
+                }
+                end_timer = Some(t);
+            }
+            None => {}
+        }
+    }
+}
+
 // --- a run: waves until the player dies -------------------------------------------------
 
 pub fn run(input: &Input) -> Report {
+    let mut tables = Tables::new(&input.combat);
+    run_with(input, |w, c, rng| play_wave_events(w, c, rng, &mut tables))
+}
+
+/// The same run, tick by tick (slow; for checking the fast path).
+pub fn run_ticks(input: &Input) -> Report {
+    run_with(input, play_wave_ticks)
+}
+
+fn run_with(input: &Input, mut play: impl FnMut(&mut Wave, &Combat, &mut Rng) -> u32) -> Report {
     let c = &input.combat;
     let b = &input.bonuses;
     let mut rng = Rng::new(input.seed);
     let dt = c.tick_seconds;
     let mut carry: Option<(f64, f64)> = None;
-    let mut time = 0.0;
+    let mut total_ticks = 0u64;
     let (mut kills, mut bosses, mut taken, mut dodged) = (0, 0, 0, 0);
     let mut logs = Vec::new();
     let mut wave = 1u32;
@@ -611,35 +920,15 @@ pub fn run(input: &Input) -> Report {
         let mut w = populate(c, b, wave, input.corrupted, carry, &mut rng);
         let hp_start = w.player.hp;
         let names = w.enemies.iter().map(|e| e.name.clone()).collect();
-        let started = time;
-        // the controller notices a clear after the tick and waits waveEndSeconds,
-        // ticking on (regen) until the timer drops below zero
-        let mut end_timer: Option<f64> = None;
-        loop {
-            w.tick(c, &mut rng);
-            time += dt;
-            if w.dead {
-                break;
-            }
-            match end_timer {
-                None if w.cleared() => end_timer = Some(c.wave_end_seconds),
-                Some(t) => {
-                    let t = t - dt;
-                    if t < 0.0 {
-                        break;
-                    }
-                    end_timer = Some(t);
-                }
-                None => {}
-            }
-        }
+        let ticks = play(&mut w, c, &mut rng);
+        total_ticks += ticks as u64;
         kills += w.kills;
         bosses += w.bosses;
         taken += w.hits_taken;
         dodged += w.hits_dodged;
         logs.push(WaveLog {
             wave,
-            seconds: time - started,
+            seconds: ticks as f64 * dt,
             hp_start,
             hp_end: w.player.hp,
             path_cells: w.cells,
@@ -654,7 +943,7 @@ pub fn run(input: &Input) -> Report {
                 waves_cleared: if w.dead { wave - 1 } else { wave },
                 end: (if w.timed_out { "timedOut" } else if w.dead { "killed" } else { "waveCap" }).to_string(),
                 killed_by: w.killed_by.clone(),
-                game_seconds: time,
+                game_seconds: total_ticks as f64 * dt,
                 kills,
                 bosses,
                 gold: w.player.gold_value,
@@ -682,6 +971,16 @@ pub fn simulate(input_json: &str) -> Result<String, JsError> {
         return Err(JsError::new("combat data is missing"));
     }
     Ok(serde_json::to_string(&run(&input))?)
+}
+
+/// The tick-by-tick reference, for comparing speed and results from the page.
+#[wasm_bindgen]
+pub fn simulate_ticks(input_json: &str) -> Result<String, JsError> {
+    let input: Input = serde_json::from_str(input_json)?;
+    if input.combat.tick_seconds <= 0.0 || input.combat.enemies.is_empty() {
+        return Err(JsError::new("combat data is missing"));
+    }
+    Ok(serde_json::to_string(&run_ticks(&input))?)
 }
 
 #[cfg(test)]
@@ -796,5 +1095,32 @@ mod tests {
         let r = run(&i);
         assert_eq!(r.end, "timedOut");
         assert_eq!(r.wave, 1);
+    }
+
+    #[test]
+    fn fast_path_matches_tick_by_tick() {
+        let setups: Vec<Vec<(&str, f64)>> = vec![
+            vec![],
+            vec![("attack", 60.0), ("hpMax", 400.0), ("armor", 6.0), ("hpRegen", 3.0)],
+            vec![("attack", 250.0), ("armor", 54.0), ("accuracy", 25.0), ("dodge", 42.0), ("critChance", 80.0),
+                 ("critMult", 3.9), ("lifesteal", 7.5), ("lifestealAmount", 10.0), ("hpRegen", 11.0),
+                 ("attackDelay", -1.6), ("hpMax", 1080.0)],
+            vec![("attack", 30.0), ("hpRegen", 0.7), ("lifesteal", 40.0), ("lifestealAmount", 50.0),
+                 ("attackDelay", -0.37), ("enemyAttackDelay", 0.1), ("enemyAttack", -3.0), ("enemyArmor", -2.0)],
+            // weak hits, lots of health: long fights that reach enrage and the wave timeout
+            vec![("attack", 3.0), ("hpMax", 3000.0), ("hpRegen", 25.0), ("armor", 20.0)],
+        ];
+        let mut ends = BTreeMap::new();
+        for (n, s) in setups.iter().enumerate() {
+            for seed in 0..120 {
+                let mut i = input(s, seed);
+                i.corrupted = seed % 3 == 0;
+                let fast = run(&i);
+                assert_eq!(fast, run_ticks(&i), "setup {n} seed {seed}");
+                *ends.entry(fast.end.clone()).or_insert(0) += 1;
+            }
+        }
+        // both ways a run ends were exercised
+        assert!(ends.get("killed").copied().unwrap_or(0) > 0 && ends.get("timedOut").copied().unwrap_or(0) > 0, "{ends:?}");
     }
 }
