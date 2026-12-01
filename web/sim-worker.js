@@ -12,8 +12,8 @@ onmessage = async (e) => {
       postMessage({ ready: true });
       return;
     }
-    const { bonuses, corrupted, seed0, count } = m.job;
-    const out = sim.run_many(bonuses, corrupted, seed0, count);
+    const { build, corrupted, seed0, count } = m.job;
+    const out = sim.run_many(build, corrupted, seed0, count);
     postMessage({ out }, [out.buffer]);
   } catch (err) {
     postMessage({ error: String(err?.message ?? err) });

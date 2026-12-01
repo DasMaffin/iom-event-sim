@@ -42,13 +42,13 @@ export async function createPool(combat, sim) {
     const local = new sim.Sim(combatJson);
     runners = [async (job) => {
       await new Promise((r) => setTimeout(r));
-      return local.run_many(job.bonuses, job.corrupted, job.seed0, job.count);
+      return local.run_many(job.build, job.corrupted, job.seed0, job.count);
     }];
   }
   return {
     threads: workers.length || 1,
     inWorkers: workers.length > 0,
-    // builds: [bonuses object, ...]. The same seeds for every build, so each build is compared
+    // builds: [{bonuses, snow}, ...]. The same seeds for every build, so each build is compared
     // run by run against the same luck. Returns one Float64Array (runs x STATS) per build.
     async run(builds, runs, corrupted, seed0, onProgress) {
       const json = builds.map((b) => JSON.stringify(b));
@@ -63,7 +63,7 @@ export async function createPool(combat, sim) {
       await Promise.all(runners.map(async (runJob) => {
         while (next < jobs.length) {
           const j = jobs[next++];
-          const out = await runJob({ bonuses: json[j.b], corrupted, seed0: seed0 + j.off, count: j.count });
+          const out = await runJob({ build: json[j.b], corrupted, seed0: seed0 + j.off, count: j.count });
           results[j.b].set(out, j.off * STATS);
           done += j.count;
           onProgress?.(done, total);

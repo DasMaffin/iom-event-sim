@@ -9,6 +9,7 @@ const $ = (sel) => document.querySelector(sel);
 let data;
 let setup = load();
 let corrupted = false;            // page state only: every visit starts with Corrupted off
+let catchAll = false;             // page state too: assume the player taps every flake (off)
 const items = new Map();          // key -> { kind: 'card'|'node', u, group, shop, el, input, of, ... }
 let memo = new Map();             // key -> effective level, cleared on every change
 let simModule = null;             // the WASM simulator once loaded
@@ -280,7 +281,7 @@ function boonsBlock(boons) {
 // far fewer runs than comparing averages of independent runs.
 
 const picker = { slots: [null, null, null], results: null, running: false };
-const setupKey = () => JSON.stringify([setup.levels, corrupted]);
+const setupKey = () => JSON.stringify([setup.levels, corrupted, catchAll]);
 
 function boonPicker(boons) {
   const slots = el('div', { class: 'grid picker-slots' });
@@ -316,7 +317,7 @@ function boonPicker(boons) {
         status.textContent = 'Starting workers…';
         pool = await createPool(data.combat, simModule);
       }
-      const builds = [bonuses(), ...chosen.map(([key]) => withLevel(key, level(key) + 1, bonuses))];
+      const builds = [build(), ...chosen.map(([key]) => withLevel(key, level(key) + 1, build))];
       const fights = (n * builds.length).toLocaleString('en-US');
       const threads = `${pool.threads} ${pool.threads === 1 ? 'thread' : 'threads'}`;
       status.textContent = `Running ${fights} fights on ${threads}…`;
@@ -481,6 +482,7 @@ function refresh() {
   picker.draw?.();
   changed();
   $('#corrupted').checked = corrupted;
+  $('#catch-all').checked = catchAll;
   for (const [key, it] of items) {
     const u = effective(it.u);
     const reason = lockReason(key);
@@ -543,10 +545,29 @@ function bonuses() {
   return b;
 }
 
+// The snowfall setup (snowfall_get_upgrade_total per kind; abilities are bought or not).
+function snow() {
+  const s = { snowball: false, blizzard: false, autoCatch: 0, spawnRate: 0, catchAll };
+  for (const [key, it] of items) {
+    if (it.kind !== 'card' || it.shop.id !== 'snowfall') continue;
+    const n = level(key);
+    if (!n) continue;
+    const u = effective(it.u);
+    if (u.kind === 'autoCatch') s.autoCatch += u.amountPerLevel * n;
+    else if (u.kind === 'spawnRate') s.spawnRate += u.amountPerLevel * n;
+    else if (u.kind === 'ability' && (u.id === 'snowball' || u.id === 'blizzard')) s[u.id] = true;
+  }
+  return s;
+}
+
+// One build for the workers.
+const build = () => ({ bonuses: bonuses(), snow: snow() });
+
 function simInput() {
   return {
     combat: data.combat,
     bonuses: bonuses(),
+    snow: snow(),
     corrupted,
     seed: Math.floor(Math.random() * 2 ** 32),
   };
@@ -573,6 +594,7 @@ function renderReport(r, ms) {
     ['Snow Kings', fmtNum(r.bosses)],
     ['Coins', fmtNum(r.gold)],
     ['Hits taken / dodged', `${fmtNum(r.hitsTaken)} / ${fmtNum(r.hitsDodged)}`],
+    ['Snowball kills', fmtNum(r.snowballKills)],
   ];
   const p = r.player;
   const stats = [
@@ -598,13 +620,15 @@ function renderReport(r, ms) {
         el('td', {}, `${fmtNum(w.hpStart)} → ${fmtNum(w.hpEnd)}`))))),
     el('p', { class: 'muted small' },
       `One run from wave 1${corrupted ? ' (Corrupted)' : ''}, seed ${r.seed}, ${ms.toFixed(0)} ms. `
-      + 'Snowballs and blizzards are not simulated yet. Times are fight time; Corrupted plays it 1.3x faster.'));
+      + `Snowfall starts fresh with the run; ${catchAll ? 'every flake is tapped' : 'only auto catch catches flakes'}. `
+      + 'Times are fight time; Corrupted plays it 1.3x faster.'));
 }
 
 // --- actions ---------------------------------------------------------------------------
 
 function wireActions() {
   $('#corrupted').addEventListener('change', (e) => { corrupted = e.target.checked; refresh(); });
+  $('#catch-all').addEventListener('change', (e) => { catchAll = e.target.checked; refresh(); });
   $('#max-all').addEventListener('click', () => setMany([...items.keys()].filter((k) => !items.get(k).u.unbounded), 'max'));
   $('#reset').addEventListener('click', () => {
     if (!confirm('Set every upgrade back to level 0?')) return;

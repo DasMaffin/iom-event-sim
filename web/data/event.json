@@ -2878,6 +2878,25 @@
    "rewardMult": 6,
    "weight": 0
   },
+  "snowfall": {
+   "areaHeight": 1000,
+   "firstSpawnSeconds": 3,
+   "spawnDelayMin": 12,
+   "spawnDelayMax": 20,
+   "maxFlakes": 10,
+   "flakeRadius": 18,
+   "fallSpeedMin": 45,
+   "fallSpeedMax": 95,
+   "minSpawnDelay": 0.05,
+   "blizzardOffset": 120,
+   "snowballSpeed": 8,
+   "catchPointMin": 0.3,
+   "catchPointMax": 0.55,
+   "flakesPerSnowball": 10,
+   "snowballDamageMult": 2,
+   "blizzardChance": 0.5,
+   "blizzardFlakes": 10
+  },
   "waveScaling": {
    "normal": {
     "hpBase": 20,

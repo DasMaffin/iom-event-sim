@@ -11,9 +11,11 @@
 //!   reaches the end of the path; after `waveEndSeconds` the next wave starts with the player's
 //!   current health (clamped to at least 1).
 //! * Each tick (battlefield_tick): wave timer (timeout = death), enrage on the enemy in front,
-//!   health regen for everyone, the enemy in front attacks, then the player walks or attacks.
-//!
-//! Not simulated yet: snowballs and blizzards (they come from snowflakes the snowfall catches).
+//!   snowballs roll, health regen for everyone, the enemy in front attacks, then the player
+//!   walks or attacks.
+//! * Snowfall runs in the same ticks (snowfall_update). With Snowball bought, every caught
+//!   flake charges it; each full charge throws a snowball at the start of the next tick. It
+//!   rolls along the path and hits every enemy it reaches (_battlefield_update_snowballs).
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -101,6 +103,47 @@ pub struct Combat {
     pub boss: EnemyType,
     pub wave_scaling: WaveScaling,
     pub enrage: Enrage,
+    pub snowfall: SnowfallData,
+}
+
+/// snowfall_create, _snowfall_spawn, snowfall_update, the snowball struct and the Snowflakes
+/// upgrades. `area_height` is an assumption (it depends on the device's screen).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SnowfallData {
+    pub area_height: f64,
+    pub first_spawn_seconds: f64,
+    pub spawn_delay_min: f64,
+    pub spawn_delay_max: f64,
+    pub min_spawn_delay: f64,
+    pub max_flakes: usize,
+    pub flake_radius: f64,
+    pub fall_speed_min: f64,
+    pub fall_speed_max: f64,
+    pub catch_point_min: f64,
+    pub catch_point_max: f64,
+    pub blizzard_offset: f64,
+    pub flakes_per_snowball: u32,
+    pub snowball_damage_mult: f64,
+    pub snowball_speed: f64,
+    pub blizzard_chance: f64,
+    pub blizzard_flakes: u32,
+}
+
+/// The player's snowfall setup (the page reads it from the Snowflakes tab).
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Snow {
+    /// Snowball bought.
+    pub snowball: bool,
+    /// Blizzard bought.
+    pub blizzard: bool,
+    /// Chance in % that a flake is caught by itself (Snowflake Auto Catch, capped at 100).
+    pub auto_catch: f64,
+    /// Faster snowfall in % (Flurry).
+    pub spawn_rate: f64,
+    /// Assume the player taps every flake the auto catch misses.
+    pub catch_all: bool,
 }
 
 pub const PLAYER: usize = usize::MAX;
@@ -121,6 +164,8 @@ pub struct Input {
     /// Summed stat bonuses, as event_get_bonuses builds them (the page adds them up).
     #[serde(default)]
     pub bonuses: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub snow: Snow,
     #[serde(default)]
     pub corrupted: bool,
     #[serde(default)]
@@ -182,6 +227,7 @@ pub struct Report {
     pub player: Stats,
     pub hits_taken: u32,
     pub hits_dodged: u32,
+    pub snowball_kills: u32,
     pub waves: Vec<WaveLog>,
 }
 
@@ -204,6 +250,10 @@ impl Rng {
     /// random(n)
     pub fn random(&mut self, n: f64) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64 * n
+    }
+    /// random_range(a, b)
+    pub fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + self.random(b - a)
     }
     /// irandom(n)
     pub fn irandom(&mut self, n: i64) -> i64 {
@@ -406,9 +456,12 @@ pub struct Wave {
     pub gold_mult: f64,
     pub hits_taken: u32,
     pub hits_dodged: u32,
+    /// Snowballs rolling: progress along the path, and the path cells already hit (bit mask).
+    pub snowballs: Vec<(f64, u64)>,
+    pub snowball_kills: u32,
 }
 
-/// battlefield_populate
+/// battlefield_populate (which also clears the snowballs still rolling)
 pub fn populate(c: &Combat, b: &BTreeMap<String, f64>, wave: u32, corrupted: bool, carry: Option<(f64, f64)>, rng: &mut Rng) -> Wave {
     let cells = build_path(c, rng);
     let mut player = player_unit(c, b);
@@ -465,7 +518,15 @@ pub fn populate(c: &Combat, b: &BTreeMap<String, f64>, wave: u32, corrupted: boo
         gold_mult: gold_mult(b),
         hits_taken: 0,
         hits_dodged: 0,
+        snowballs: Vec::new(),
+        snowball_kills: 0,
     }
+}
+
+/// Snowball damage to one enemy (_battlefield_update_snowballs): the player's attack less the
+/// enemy's armor, times the snowball's multiplier. It can't miss or crit.
+fn snowball_damage(player: &Unit, e: &Unit, mult: f64) -> f64 {
+    1f64.max(round(player.attack * player.damage_mult) - e.armor) * mult
 }
 
 /// battlefield_get_hit_chance
@@ -549,6 +610,9 @@ impl Wave {
         } else {
             self.fight_timer = 0.0;
         }
+        if !self.snowballs.is_empty() {
+            self.update_snowballs(c);
+        }
         self.player.regen(dt);
         for e in &mut self.enemies {
             e.regen(dt);
@@ -593,16 +657,231 @@ impl Wave {
                         self.player.attack_timer += c.min_attack_delay.max(self.player.attack_delay);
                         let (_, died) = resolve_attack(&mut self.player, &mut self.enemies[t], rng);
                         if died {
-                            // _battlefield_kill_enemy
-                            let e = self.enemies.remove(t);
-                            self.player.gold_value += round(e.gold_value * self.gold_mult);
-                            self.kills += 1;
-                            if e.is_boss {
-                                self.bosses += 1;
-                            }
+                            self.kill(t);
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// _battlefield_kill_enemy
+    fn kill(&mut self, i: usize) {
+        let e = self.enemies.remove(i);
+        self.player.gold_value += round(e.gold_value * self.gold_mult);
+        self.kills += 1;
+        if e.is_boss {
+            self.bosses += 1;
+        }
+    }
+
+    /// _battlefield_update_snowballs: each snowball rolls on and hits every enemy it has
+    /// reached and not hit yet; it's gone once it reaches the last cell.
+    fn update_snowballs(&mut self, c: &Combat) {
+        let end = (self.cells - 1) as f64;
+        let mult = c.snowfall.snowball_damage_mult;
+        for s in (0..self.snowballs.len()).rev() {
+            self.snowballs[s].0 += c.snowfall.snowball_speed * c.tick_seconds;
+            let progress = self.snowballs[s].0;
+            for i in (0..self.enemies.len()).rev() {
+                let e = &self.enemies[i];
+                let bit = 1u64 << e.path_index;
+                if e.path_index as f64 > progress || self.snowballs[s].1 & bit != 0 {
+                    continue;
+                }
+                self.snowballs[s].1 |= bit;
+                let dmg = snowball_damage(&self.player, e, mult);
+                let e = &mut self.enemies[i];
+                e.hp -= dmg;
+                if e.hp <= 0.0 {
+                    e.hp = 0.0;
+                    self.kill(i);
+                    self.snowball_kills += 1;
+                }
+            }
+            if progress >= end {
+                self.snowballs.remove(s);
+            }
+        }
+    }
+}
+
+// --- snowfall: when snowballs are thrown ---------------------------------------------------
+//
+// The snowfall doesn't look at the fight, so it runs on its own: an event list of spawns and
+// flakes leaving (caught, or fallen past the bottom), in run ticks (the run's first tick is 1).
+// It uses its own random stream, so the fight's rolls are the same with or without snow.
+// Per tick (snowfall_update): while fewer than maxFlakes are falling the spawn timer runs
+// down and spawns flakes; then any blizzard flakes spawn; then every flake falls, and a flake
+// set to be caught is caught once it reaches its catch point (_snowfall_catch_flake).
+
+struct Flake {
+    /// Tick on which it is caught or falls out.
+    leaves: u64,
+    caught: bool,
+}
+
+pub struct Snowfall {
+    on: bool,
+    rng: Rng,
+    dt: f64,
+    d: SnowfallData,
+    delay_min: f64,
+    delay_max: f64,
+    auto_catch: f64,
+    catch_all: bool,
+    blizzard_on: bool,
+    /// Ticks done.
+    t: u64,
+    timer: f64,
+    /// The first spawn: its tick and the timer then. The timer starts at a whole number of
+    /// ticks, so it is counted down tick by tick like the game does instead of divided.
+    first: Option<(u64, f64)>,
+    flakes: Vec<Flake>,
+    blizzard: u32,
+    charge: u32,
+    /// Ticks on which snowballs are thrown (start of the tick, before battlefield_tick).
+    throws: std::collections::VecDeque<u64>,
+}
+
+impl Snowfall {
+    pub fn new(c: &Combat, snow: &Snow, seed: u64) -> Snowfall {
+        let d = c.snowfall.clone();
+        // snowfall_get_spawn_delays: both ends divided by 1 + Flurry% / 100
+        let speed_up = 1.0 + snow.spawn_rate / 100.0;
+        let (mut n, mut timer) = (0u64, d.first_spawn_seconds);
+        loop {
+            n += 1;
+            timer -= c.tick_seconds;
+            if timer <= 0.0 {
+                break;
+            }
+        }
+        Snowfall {
+            on: snow.snowball,
+            rng: Rng::new(seed ^ 0x5157_0F4A_11D0_C0DE),
+            dt: c.tick_seconds,
+            delay_min: d.spawn_delay_min / speed_up,
+            delay_max: d.spawn_delay_max / speed_up,
+            auto_catch: snow.auto_catch.min(100.0),
+            catch_all: snow.catch_all,
+            blizzard_on: snow.blizzard,
+            t: 0,
+            timer: 0.0,
+            first: Some((n, timer)),
+            d,
+            flakes: Vec::new(),
+            blizzard: 0,
+            charge: 0,
+            throws: std::collections::VecDeque::new(),
+        }
+    }
+
+    /// The next throw after tick `after` (earlier ones are dropped); u64::MAX if there are none.
+    pub fn next_throw(&mut self, after: u64) -> u64 {
+        if !self.on {
+            return u64::MAX;
+        }
+        loop {
+            while let Some(&l) = self.throws.front() {
+                if l > after {
+                    return l;
+                }
+                self.throws.pop_front();
+            }
+            self.step();
+        }
+    }
+
+    /// Takes the throw next_throw returned.
+    pub fn take_throw(&mut self) {
+        self.throws.pop_front();
+    }
+
+    /// _snowfall_spawn: the flake starts above the area (radius plus the blizzard offset) and
+    /// falls at its own speed. Its catch point is a random height between catchPointMin and
+    /// catchPointMax of the area.
+    fn spawn(&mut self, tick: u64, offset: f64) {
+        let d = &self.d;
+        let fall = self.rng.range(d.fall_speed_min, d.fall_speed_max) * self.dt;
+        let auto = self.rng.random(100.0) < self.auto_catch;
+        let point = self.rng.range(d.catch_point_min, d.catch_point_max);
+        let top = d.flake_radius + offset; // how far above the area it starts
+        // it falls on the tick it spawns too; m ticks of falling cover m * fall
+        let (m, caught) = if auto || self.catch_all {
+            let dist = d.area_height * point + top;
+            (((dist / fall).ceil() as u64).max(1), true)
+        } else {
+            // gone once its top edge is below the bottom (y - radius > bottom)
+            let dist = d.area_height + d.flake_radius + top;
+            ((dist / fall).floor() as u64 + 1, false)
+        };
+        self.flakes.push(Flake { leaves: tick + m - 1, caught });
+    }
+
+    /// Spawns while the timer has run out and there is room (snowfall_update).
+    fn spawn_due(&mut self, tick: u64) {
+        while self.timer <= 0.0 && self.flakes.len() < self.d.max_flakes {
+            self.timer += self.d.min_spawn_delay.max(self.rng.range(self.delay_min, self.delay_max));
+            self.spawn(tick, 0.0);
+        }
+    }
+
+    /// Runs to the next tick on which something happens.
+    fn step(&mut self) {
+        if let Some((tick, timer)) = self.first.take() {
+            // nothing else happens before the first flake
+            self.timer = timer;
+            self.spawn_due(tick);
+            self.leave(tick);
+            self.t = tick;
+            return;
+        }
+        let dt = self.dt;
+        let room = self.flakes.len() < self.d.max_flakes;
+        let mut next = u64::MAX;
+        if self.blizzard > 0 {
+            next = self.t + 1;
+        }
+        if room {
+            let n = if self.timer <= 0.0 { 1 } else { ((self.timer / dt).ceil() as u64).max(1) };
+            next = next.min(self.t + n);
+        }
+        if let Some(l) = self.flakes.iter().map(|f| f.leaves).min() {
+            next = next.min(l);
+        }
+        let tick = next;
+        if room {
+            // the timer ran down on every tick since the last event and on this one
+            self.timer -= (tick - self.t) as f64 * dt;
+            self.spawn_due(tick);
+        }
+        while self.blizzard > 0 {
+            self.blizzard -= 1;
+            let offset = self.rng.random(self.d.blizzard_offset);
+            self.spawn(tick, offset);
+        }
+        self.leave(tick);
+        self.t = tick;
+    }
+
+    /// Flakes caught or fallen out on this tick, in the order the game walks them (last first).
+    fn leave(&mut self, tick: u64) {
+        for i in (0..self.flakes.len()).rev() {
+            if self.flakes[i].leaves != tick {
+                continue;
+            }
+            let f = self.flakes.remove(i);
+            if !f.caught {
+                continue;
+            }
+            self.charge += 1;
+            if self.charge >= self.d.flakes_per_snowball {
+                self.charge = 0;
+                self.throws.push_back(tick + 1);
+            }
+            if self.blizzard_on && self.rng.random(100.0) < self.d.blizzard_chance {
+                self.blizzard += self.d.blizzard_flakes;
             }
         }
     }
@@ -641,6 +920,8 @@ pub struct Tables {
     arrive: Vec<u32>,
     /// Ticks the controller waits after a clear.
     end_ticks: u32,
+    /// Tick (counting the throw's tick as 1) on which a snowball reaches path cell k.
+    reach: Vec<u32>,
     attack: Vec<AttackTable>,
     attack_ids: BTreeMap<u64, usize>,
     regen: Vec<RegenTable>,
@@ -689,12 +970,23 @@ impl Tables {
                 break;
             }
         }
+        // the same float steps as _battlefield_update_snowballs
+        let mut reach = vec![0u32];
+        let (mut progress, mut n) = (0.0f64, 0u32);
+        while reach.len() <= cells {
+            n += 1;
+            progress += c.snowfall.snowball_speed * dt;
+            while reach.len() <= cells && progress >= reach.len() as f64 {
+                reach.push(n);
+            }
+        }
         Tables {
             dt,
             wave_timer,
             timeout_tick,
             arrive,
             end_ticks,
+            reach,
             attack: Vec::new(),
             attack_ids: BTreeMap::new(),
             regen: Vec::new(),
@@ -801,49 +1093,135 @@ fn time_out(w: &mut Wave, regen: &mut Regen, tables: &mut Tables) -> u32 {
     timeout
 }
 
-/// One wave, event to event. Returns the ticks it took.
-fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, tables: &mut Tables) -> u32 {
+/// Snowball hits waiting to land: (wave tick, enemy).
+struct Hits(Vec<(u32, usize)>);
+
+impl Hits {
+    fn earliest(&self) -> Option<u32> {
+        self.0.iter().map(|h| h.0).min()
+    }
+
+    /// Every snowball thrown up to wave tick `upto` hits each enemy alive now when it reaches
+    /// that enemy's cell (an enemy that dies before then is skipped when the hit lands).
+    fn add_throws(&mut self, w: &Wave, snow: &mut Snowfall, base: u64, upto: u32, tables: &Tables) {
+        loop {
+            let throw = snow.next_throw(base);
+            if throw == u64::MAX || throw - base > upto as u64 {
+                return;
+            }
+            let i = (throw - base) as u32;
+            for (e, u) in w.enemies.iter().enumerate() {
+                if u.hp > 0.0 {
+                    self.0.push((i + tables.reach[u.path_index as usize] - 1, e));
+                }
+            }
+            snow.take_throw();
+        }
+    }
+
+    /// Lands the hits of tick h. They come after the enrage check and before regen and attacks.
+    fn land(&mut self, h: u32, w: &mut Wave, eregen: &mut [Regen], c: &Combat, tables: &mut Tables) {
+        let mut q = 0;
+        while q < self.0.len() {
+            if self.0[q].0 != h {
+                q += 1;
+                continue;
+            }
+            let (_, e) = self.0.swap_remove(q);
+            if w.enemies[e].hp <= 0.0 {
+                continue;
+            }
+            eregen[e].advance(tables, &mut w.enemies[e], h - 1);
+            let dmg = snowball_damage(&w.player, &w.enemies[e], c.snowfall.snowball_damage_mult);
+            let u = &mut w.enemies[e];
+            u.hp -= dmg;
+            if u.hp <= 0.0 {
+                u.hp = 0.0;
+                w.player.gold_value += round(u.gold_value * w.gold_mult);
+                w.kills += 1;
+                if u.is_boss {
+                    w.bosses += 1;
+                }
+                w.snowball_kills += 1;
+            }
+        }
+    }
+}
+
+/// One wave, event to event. `base` is the run's tick count before the wave. Returns the
+/// ticks the wave took. Enemies stay in the list; a dead one has 0 health.
+fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, snow: &mut Snowfall, base: u64,
+                    tables: &mut Tables) -> u32 {
     let timeout = tables.timeout_tick;
     let mut regen = Regen::new(tables, &w.player, 0);
-    let mut k = 0u32; // ticks done
-    let mut next = 0usize; // next enemy (they stand in path order and die in order)
-    loop {
-        // walk to the cell before the next enemy, or to the end of the path
-        let target = if next < w.enemies.len() { w.enemies[next].path_index - 1 } else { w.cells - 1 };
-        let arrival = k + tables.arrive[(target - w.player.path_index) as usize];
+    // enemies regen only below full health, so each one's regen can start at tick 0
+    let mut eregen: Vec<Regen> = w.enemies.iter().map(|e| Regen::new(tables, e, 0)).collect();
+    let mut hits = Hits(Vec::new());
+    // the player walks from cell `from`; the walk's first tick is walk_k + 1
+    let mut walk_k = 0u32;
+    let mut from = w.player.path_index;
+    'walk: loop {
+        // to the cell before the next enemy, or to the end of the path
+        let next = w.enemies.iter().position(|e| e.hp > 0.0);
+        let target = match next {
+            Some(i) => w.enemies[i].path_index - 1,
+            None => w.cells - 1,
+        };
+        let arrival = walk_k + tables.arrive[(target - from) as usize];
+        let upto = arrival.min(timeout);
+        hits.add_throws(w, snow, base, upto, tables);
+        if let Some(h) = hits.earliest() {
+            if h <= upto && h < timeout {
+                // lands before the player stops; if the target dies, the walk goes on
+                hits.land(h, w, &mut eregen, c, tables);
+                continue 'walk;
+            }
+        }
         if arrival >= timeout {
             return time_out(w, &mut regen, tables);
         }
         regen.advance(tables, &mut w.player, arrival);
         w.player.path_index = target;
-        k = arrival;
-        if next >= w.enemies.len() {
+        let Some(idx) = next else {
             let end = arrival + tables.end_ticks; // cleared; the controller waits, regen goes on
             if end >= timeout {
                 return time_out(w, &mut regen, tables);
             }
             regen.advance(tables, &mut w.player, end);
             return end;
-        }
+        };
         // fight: both attack timers start at 0 on arrival, the enemy's turn comes first
-        let start = k;
+        let start = arrival;
         let pid = tables.attack_id(c.min_attack_delay.max(w.player.attack_delay));
-        let eid = tables.attack_id(c.min_attack_delay.max(w.enemies[next].attack_delay));
-        let mut eregen = Regen::new(tables, &w.enemies[next], start);
+        let eid = tables.attack_id(c.min_attack_delay.max(w.enemies[idx].attack_delay));
         let (mut pi, mut ei) = (0usize, 0usize);
         loop {
             let jp = tables.hit(pid, pi);
             let je = tables.hit(eid, ei);
             let j = jp.min(je);
             let t = start + j;
+            let upto = t.min(timeout);
+            hits.add_throws(w, snow, base, upto, tables);
+            if let Some(h) = hits.earliest() {
+                if h <= upto && h < timeout {
+                    hits.land(h, w, &mut eregen, c, tables);
+                    if w.enemies[idx].hp <= 0.0 {
+                        // nothing in front any more: the player starts walking on this tick
+                        walk_k = h - 1;
+                        from = w.player.path_index;
+                        continue 'walk;
+                    }
+                    continue;
+                }
+            }
             if t >= timeout {
                 return time_out(w, &mut regen, tables);
             }
             regen.advance(tables, &mut w.player, t);
-            eregen.advance(tables, &mut w.enemies[next], t);
+            eregen[idx].advance(tables, &mut w.enemies[idx], t);
             if je == j {
                 ei += 1;
-                let e = &mut w.enemies[next];
+                let e = &mut w.enemies[idx];
                 let over = tables.wave_timer[j as usize] - c.enrage.start_seconds;
                 if over >= 0.0 {
                     e.damage_mult = 1.0 + over * c.enrage.per_second;
@@ -862,34 +1240,41 @@ fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, tables: &mut Tables
             }
             if jp == j {
                 pi += 1;
-                let (_, died) = resolve_attack(&mut w.player, &mut w.enemies[next], rng);
+                let (_, died) = resolve_attack(&mut w.player, &mut w.enemies[idx], rng);
                 if died {
-                    let e = &w.enemies[next];
+                    let e = &w.enemies[idx];
                     w.player.gold_value += round(e.gold_value * w.gold_mult);
                     w.kills += 1;
                     if e.is_boss {
                         w.bosses += 1;
                     }
-                    next += 1;
-                    k = t;
-                    break;
+                    // the walk to the next enemy starts on the next tick
+                    walk_k = t;
+                    from = w.player.path_index;
+                    continue 'walk;
                 }
             }
         }
     }
 }
 
-/// One wave, tick by tick, the way battlefield_tick and the controller run it. The reference
-/// the fast path is tested against.
-fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng) -> u32 {
+/// One wave, tick by tick, the way the controller's tick and battlefield_tick run it. The
+/// reference the fast path is tested against.
+fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng, snow: &mut Snowfall, base: u64) -> u32 {
     let dt = c.tick_seconds;
     let mut ticks = 0u32;
     // the controller notices a clear after the tick and waits waveEndSeconds,
     // ticking on (regen) until the timer drops below zero
     let mut end_timer: Option<f64> = None;
     loop {
-        w.tick(c, rng);
         ticks += 1;
+        // snowballs charged on the last tick are thrown first
+        let g = base + ticks as u64;
+        while snow.next_throw(g - 1) == g {
+            w.snowballs.push((0.0, 0));
+            snow.take_throw();
+        }
+        w.tick(c, rng);
         if w.dead {
             return ticks;
         }
@@ -911,19 +1296,22 @@ fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng) -> u32 {
 
 pub fn run(input: &Input) -> Report {
     let mut tables = Tables::new(&input.combat);
-    run_core(&input.combat, &input.bonuses, input.corrupted, input.seed, input.max_waves, true,
-             |w, c, rng| play_wave_events(w, c, rng, &mut tables))
+    run_core(&input.combat, &input.bonuses, &input.snow, input.corrupted, input.seed, input.max_waves, true,
+             |w, c, rng, snow, base| play_wave_events(w, c, rng, snow, base, &mut tables))
 }
 
 /// The same run, tick by tick (slow; for checking the fast path).
 pub fn run_ticks(input: &Input) -> Report {
-    run_core(&input.combat, &input.bonuses, input.corrupted, input.seed, input.max_waves, true, play_wave_ticks)
+    run_core(&input.combat, &input.bonuses, &input.snow, input.corrupted, input.seed, input.max_waves, true,
+             play_wave_ticks)
 }
 
 /// One run. Without `log` the per-wave list stays empty (nothing allocated per wave).
-fn run_core(c: &Combat, b: &BTreeMap<String, f64>, corrupted: bool, seed: u64, max_waves: u32, log: bool,
-            mut play: impl FnMut(&mut Wave, &Combat, &mut Rng) -> u32) -> Report {
+fn run_core(c: &Combat, b: &BTreeMap<String, f64>, snow: &Snow, corrupted: bool, seed: u64, max_waves: u32,
+            log: bool, mut play: impl FnMut(&mut Wave, &Combat, &mut Rng, &mut Snowfall, u64) -> u32) -> Report {
     let mut rng = Rng::new(seed);
+    let mut snowfall = Snowfall::new(c, snow, seed);
+    let mut snowball_kills = 0;
     let dt = c.tick_seconds;
     let mut carry: Option<(f64, f64)> = None;
     let mut total_ticks = 0u64;
@@ -934,8 +1322,9 @@ fn run_core(c: &Combat, b: &BTreeMap<String, f64>, corrupted: bool, seed: u64, m
         let mut w = populate(c, b, wave, corrupted, carry, &mut rng);
         let hp_start = w.player.hp;
         let names: Vec<String> = if log { w.enemies.iter().map(|e| c.name(e.kind).to_string()).collect() } else { Vec::new() };
-        let ticks = play(&mut w, c, &mut rng);
+        let ticks = play(&mut w, c, &mut rng, &mut snowfall, total_ticks);
         total_ticks += ticks as u64;
+        snowball_kills += w.snowball_kills;
         kills += w.kills;
         bosses += w.bosses;
         taken += w.hits_taken;
@@ -967,6 +1356,7 @@ fn run_core(c: &Combat, b: &BTreeMap<String, f64>, corrupted: bool, seed: u64, m
                 player: w.player.stats(),
                 hits_taken: taken,
                 hits_dodged: dodged,
+                snowball_kills,
                 waves: logs,
             };
         }
@@ -997,6 +1387,15 @@ pub struct Sim {
     tables: Tables,
 }
 
+/// One build for `Sim::run_many`: the summed bonuses and the snowfall setup.
+#[derive(Deserialize)]
+struct Build {
+    #[serde(default)]
+    bonuses: BTreeMap<String, f64>,
+    #[serde(default)]
+    snow: Snow,
+}
+
 /// Numbers per run in `Sim::run_many`'s result.
 pub const STATS_PER_RUN: usize = 5;
 
@@ -1012,15 +1411,16 @@ impl Sim {
         Ok(Sim { combat, tables })
     }
 
-    /// Runs seeds seed0..seed0+count of one build. Per run, in order: wave reached, waves
-    /// cleared, kills, coins, fight seconds.
-    pub fn run_many(&mut self, bonuses_json: &str, corrupted: bool, seed0: u32, count: u32) -> Result<Vec<f64>, JsError> {
-        let b: BTreeMap<String, f64> = serde_json::from_str(bonuses_json)?;
+    /// Runs seeds seed0..seed0+count of one build ({bonuses, snow}). Per run, in order: wave
+    /// reached, waves cleared, kills, coins, fight seconds.
+    pub fn run_many(&mut self, build_json: &str, corrupted: bool, seed0: u32, count: u32) -> Result<Vec<f64>, JsError> {
+        let build: Build = serde_json::from_str(build_json)?;
         let mut out = Vec::with_capacity(count as usize * STATS_PER_RUN);
         let (c, tables) = (&self.combat, &mut self.tables);
         for i in 0..count {
-            let r = run_core(c, &b, corrupted, seed0 as u64 + i as u64, default_max_waves(), false,
-                             |w, c, rng| play_wave_events(w, c, rng, &mut *tables));
+            let r = run_core(c, &build.bonuses, &build.snow, corrupted, seed0 as u64 + i as u64,
+                             default_max_waves(), false,
+                             |w, c, rng, snow, base| play_wave_events(w, c, rng, snow, base, &mut *tables));
             out.extend([r.wave as f64, r.waves_cleared as f64, r.kills as f64, r.gold, r.game_seconds]);
         }
         Ok(out)
@@ -1051,6 +1451,7 @@ mod tests {
         Input {
             combat: combat(),
             bonuses: bonuses.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            snow: Snow::default(),
             corrupted: false,
             seed,
             max_waves: 100_000,
@@ -1167,17 +1568,30 @@ mod tests {
             vec![("attack", -7.0), ("armor", 1.0e6), ("hpRegen", 1.0e6)],
         ];
         let mut ends = BTreeMap::new();
+        let mut snowball_kills = 0;
         for (n, s) in setups.iter().enumerate() {
             for seed in 0..120 {
                 let mut i = input(s, seed);
                 i.corrupted = seed % 3 == 0;
+                i.snow = snow_setup(seed);
+                if seed % 5 == 4 {
+                    // a snowball for every flake, flakes every few ticks: hits land during
+                    // walks, fights and on enemies that regen
+                    i.combat.snowfall.flakes_per_snowball = 1;
+                    i.combat.snowfall.spawn_delay_min = 0.1;
+                    i.combat.snowfall.spawn_delay_max = 3.0;
+                    i.combat.snowfall.blizzard_chance = 20.0;
+                    i.combat.enemies.iter_mut().for_each(|e| e.regen_percent += 2.0);
+                }
                 let fast = run(&i);
                 assert_eq!(fast, run_ticks(&i), "setup {n} seed {seed}");
                 *ends.entry(fast.end.clone()).or_insert(0) += 1;
+                snowball_kills += fast.snowball_kills;
             }
         }
-        // both ways a run ends were exercised
+        // both ways a run ends were exercised, and snowballs killed
         assert!(ends.get("killed").copied().unwrap_or(0) > 0 && ends.get("timedOut").copied().unwrap_or(0) > 0, "{ends:?}");
+        assert!(snowball_kills > 1000, "{snowball_kills} snowball kills");
     }
 
     #[test]
@@ -1185,14 +1599,135 @@ mod tests {
         let c = combat();
         let mut sim = Sim::new(&serde_json::to_string(&serde_json::from_str::<serde_json::Value>(
             include_str!("../../web/data/event.json")).unwrap()["combat"]).unwrap()).unwrap();
-        let bonuses = r#"{"attack": 40, "hpMax": 200, "hpRegen": 2}"#;
-        let out = sim.run_many(bonuses, false, 100, 20).unwrap();
+        let build = r#"{"bonuses": {"attack": 40, "hpMax": 200, "hpRegen": 2},
+                        "snow": {"snowball": true, "autoCatch": 60, "spawnRate": 50}}"#;
+        let out = sim.run_many(build, false, 100, 20).unwrap();
         for k in 0..20 {
             let mut i = input(&[("attack", 40.0), ("hpMax", 200.0), ("hpRegen", 2.0)], 100 + k);
             i.combat = c.clone();
+            i.snow = Snow { snowball: true, auto_catch: 60.0, spawn_rate: 50.0, ..Snow::default() };
             let r = run(&i);
             let s = &out[k as usize * STATS_PER_RUN..][..STATS_PER_RUN];
             assert_eq!(s, &[r.wave as f64, r.waves_cleared as f64, r.kills as f64, r.gold, r.game_seconds]);
         }
+    }
+
+    fn snow_setup(seed: u64) -> Snow {
+        match seed % 4 {
+            0 => Snow::default(),
+            1 => Snow { snowball: true, auto_catch: 40.0, spawn_rate: 100.0, ..Snow::default() },
+            2 => Snow { snowball: true, blizzard: true, catch_all: true, spawn_rate: 100.0, ..Snow::default() },
+            _ => Snow { snowball: true, blizzard: true, auto_catch: 100.0, ..Snow::default() },
+        }
+    }
+
+    /// snowfall_update tick by tick, with the same random stream as `Snowfall`.
+    fn throws_tick_by_tick(c: &Combat, snow: &Snow, seed: u64, ticks: u64) -> Vec<u64> {
+        struct F {
+            y: f64,
+            fall: f64,
+            auto: bool,
+            catch_y: f64,
+        }
+        let d = &c.snowfall;
+        let dt = c.tick_seconds;
+        let mut rng = Rng::new(seed ^ 0x5157_0F4A_11D0_C0DE);
+        let speed_up = 1.0 + snow.spawn_rate / 100.0;
+        let (dmin, dmax) = (d.spawn_delay_min / speed_up, d.spawn_delay_max / speed_up);
+        let spawn = |rng: &mut Rng, flakes: &mut Vec<F>, offset: f64| {
+            let fall = rng.range(d.fall_speed_min, d.fall_speed_max) * dt;
+            let auto = rng.random(100.0) < snow.auto_catch.min(100.0) || snow.catch_all;
+            let point = rng.range(d.catch_point_min, d.catch_point_max);
+            flakes.push(F { y: -(d.flake_radius + offset), fall, auto, catch_y: d.area_height * point });
+        };
+        let mut timer = d.first_spawn_seconds;
+        let mut flakes: Vec<F> = Vec::new();
+        let (mut blizzard, mut charge, mut out) = (0, 0, Vec::new());
+        for tick in 1..=ticks {
+            if flakes.len() < d.max_flakes {
+                timer -= dt;
+                while timer <= 0.0 && flakes.len() < d.max_flakes {
+                    timer += d.min_spawn_delay.max(rng.range(dmin, dmax));
+                    spawn(&mut rng, &mut flakes, 0.0);
+                }
+            }
+            while blizzard > 0 {
+                blizzard -= 1;
+                let offset = rng.random(d.blizzard_offset);
+                spawn(&mut rng, &mut flakes, offset);
+            }
+            for i in (0..flakes.len()).rev() {
+                flakes[i].y += flakes[i].fall;
+                if flakes[i].auto && flakes[i].y >= flakes[i].catch_y {
+                    flakes.remove(i);
+                    charge += 1;
+                    if charge >= d.flakes_per_snowball {
+                        charge = 0;
+                        out.push(tick + 1);
+                    }
+                    if snow.blizzard && rng.random(100.0) < d.blizzard_chance {
+                        blizzard += d.blizzard_flakes;
+                    }
+                } else if flakes[i].y - d.flake_radius > d.area_height {
+                    flakes.remove(i);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn snowfall_events_match_tick_by_tick() {
+        let ticks = 216_000; // an hour of game time
+        let mut throws = 0;
+        for busy in [false, true] {
+            let mut c = combat();
+            if busy {
+                // blizzards fill the screen past maxFlakes, which pauses the spawn timer
+                c.snowfall.flakes_per_snowball = 1;
+                c.snowfall.blizzard_chance = 30.0;
+            }
+            for seed in 0..24 {
+                let snow = snow_setup(seed);
+                let want = throws_tick_by_tick(&c, &snow, seed, ticks);
+                let mut sf = Snowfall::new(&c, &snow, seed);
+                let mut got = Vec::new();
+                loop {
+                    let t = sf.next_throw(0);
+                    if t > ticks {
+                        break;
+                    }
+                    got.push(t);
+                    sf.take_throw();
+                }
+                assert_eq!(got, want, "busy {busy} seed {seed}");
+                throws += got.len();
+            }
+        }
+        assert!(throws > 1000, "{throws} throws");
+    }
+
+    #[test]
+    fn a_snowball_hits_every_enemy_for_double_damage() {
+        let c = combat();
+        let mut rng = Rng::new(5);
+        let b: BTreeMap<String, f64> = [("attack".to_string(), 12.0)].into_iter().collect();
+        let mut w = populate(&c, &b, 1, false, None, &mut rng);
+        let before: Vec<(i64, f64, f64)> = w.enemies.iter().map(|e| (e.path_index, e.hp, e.armor)).collect();
+        w.snowballs.push((0.0, 0));
+        for _ in 0..200 {
+            w.update_snowballs(&c);
+        }
+        assert!(w.snowballs.is_empty());
+        for (path, hp, armor) in before {
+            // (round(8 + 12) - armor) * 2
+            let dmg = (20.0 - armor).max(1.0) * 2.0;
+            match w.enemies.iter().find(|e| e.path_index == path) {
+                Some(e) => assert_eq!(e.hp, hp - dmg),
+                None => assert!(hp <= dmg),
+            }
+        }
+        assert_eq!(w.kills + w.enemies.len() as u32, 3);
+        assert_eq!(w.snowball_kills, w.kills);
     }
 }

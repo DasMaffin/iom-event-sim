@@ -276,6 +276,20 @@ class Extractor:
         'bossWaveInterval': ('battlefield_get_boss_wave_interval', 5),
     }
 
+    # Snowfall, which charges snowballs: (function, values) pairs merged into combat.snowfall.
+    SNOWFALL_CONSTANTS = [
+        ('___struct___396_40_snowfall_create_40_sfEventNew', {          # snowfall_create
+            'firstSpawnSeconds': 3, 'spawnDelayMin': 12, 'spawnDelayMax': 20,
+            'maxFlakes': 10, 'flakeRadius': 18}),
+        ('_snowfall_spawn', {'fallSpeedMin': 45, 'fallSpeedMax': 95}),
+        ('snowfall_update', {'minSpawnDelay': 0.05, 'blizzardOffset': 120}),
+        ('___struct___279_40_battlefield_launch_snowball_40_sfEventNew', {'snowballSpeed': 8}),
+    ]
+    # Height of the snowfall area in pixels. The game uses the space between the top banner and
+    # the screen bottom (minus 113), so it depends on the device; this is an assumption. It
+    # only moves when a flake is caught by a few seconds, not how many are caught.
+    SNOWFALL_AREA_HEIGHT = 1000
+
     def numbers_in(self, func):
         """Every number a function writes as an immediate, a 64-bit double or an fmov."""
         y = self.yy
@@ -336,7 +350,24 @@ class Extractor:
                 consts[key] = want
             else:
                 consts[key] = 1 / want if key == 'waveEndSeconds' else want
-        return dict(consts, enemies=enemies, boss=boss[0],
+        snowfall = {'areaHeight': self.SNOWFALL_AREA_HEIGHT}
+        for func, want in self.SNOWFALL_CONSTANTS:
+            have = self.numbers_in(func)
+            for k, v in want.items():
+                if not any(abs(h - v) < 1e-12 for h in have):
+                    self.problems.append(f'combat: snowfall {k}={v} not found in {func} any more')
+            snowfall.update(want)
+        # the abilities' numbers come from the Snowflakes upgrades (snowfall_get_upgrade_types)
+        ups = {u.get('id'): u for u in (self.plain(s, 'snowfall') for s in self.structs('snowfall_get_upgrade_types'))}
+        try:
+            snowfall.update(
+                catchPointMin=ups['auto_catch']['catchPointMin'], catchPointMax=ups['auto_catch']['catchPointMax'],
+                flakesPerSnowball=ups['snowball']['snowflakesPerSnowball'],
+                snowballDamageMult=ups['snowball']['damageMult'],
+                blizzardChance=ups['blizzard']['chance'], blizzardFlakes=ups['blizzard']['flakeCount'])
+        except KeyError as e:
+            self.problems.append(f'combat: snowfall upgrade value missing: {e}')
+        return dict(consts, enemies=enemies, boss=boss[0], snowfall=snowfall,
                     waveScaling={'normal': scaling[0], 'corrupted': scaling[1]}, enrage=enrage[0])
 
     # --- bonus text -----------------------------------------------------------------
