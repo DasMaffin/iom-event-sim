@@ -56,6 +56,11 @@ function lockReason(key) {
   const it = items.get(key);
   const { u } = it;
   if (!corrupted && (u.corruptedOnly || it.group?.corruptedOnly)) return 'Corrupted only';
+  if (it.kind === 'overflow') {
+    // extra boons only count once every boon is maxed (boons_is_every_maxed)
+    const all = it.boons.list.every((b) => stored(`boons.${b.id}`) >= b.maxPicks);
+    return all ? null : 'Opens once every boon is maxed';
+  }
   if (it.kind !== 'node') return null;
   if (u.parents.length) {
     const best = Math.max(...u.parents.map((p) => level(`${it.shop.id}.${p}`)));
@@ -130,7 +135,8 @@ function render() {
   shops.replaceChildren();
 
   data.shops.forEach((shop, i) => {
-    const total = shop.nodes ? shop.nodes.length : shop.groups.reduce((n, g) => n + g.upgrades.length, 0);
+    const total = shop.nodes ? shop.nodes.length + (shop.boons?.list.length ?? 0)
+      : shop.groups.reduce((n, g) => n + g.upgrades.length, 0);
     tabs.append(el('button', {
       role: 'tab', id: `tab-${shop.id}`, 'aria-controls': `shop-${shop.id}`,
       'aria-selected': i === 0 ? 'true' : 'false',
@@ -139,6 +145,7 @@ function render() {
 
     const panel = el('section', { class: 'shop', id: `shop-${shop.id}`, role: 'tabpanel', 'aria-labelledby': `tab-${shop.id}`, hidden: i !== 0 });
     if (shop.type === 'tree') panel.append(tree(shop));
+    if (shop.boons) panel.append(boonsBlock(shop.boons));
     else for (const group of shop.groups) panel.append(groupBlock(shop, group));
     shops.append(panel);
   });
@@ -171,7 +178,7 @@ function levelRow(key, u) {
     input,
     el('button', { type: 'button', 'aria-label': `Raise ${u.name}`, onclick: () => setLevel(key, level(key) + 1) }, '+'),
     of,
-    el('button', { type: 'button', onclick: () => setLevel(key, Infinity) }, 'Max'));
+    u.unbounded ? null : el('button', { type: 'button', onclick: () => setLevel(key, Infinity) }, 'Max'));
   return { row, input, of };
 }
 
@@ -222,6 +229,44 @@ function tree(shop) {
     el('div', { class: 'tree-scroll' }, grid));
 }
 
+// Boons: picked from boss offers in the game's Training tab, each up to maxPicks times.
+function boonsBlock(boons) {
+  const grid = el('div', { class: 'grid' });
+  for (const b of boons.list) {
+    const key = `boons.${b.id}`;
+    const r = boons.rarities[b.rarity];
+    const { row, input, of } = levelRow(key, b);
+    const node = el('div', { class: 'card boon', style: `--rarity: ${r.color}; --rarity-text: ${r.textColor}` },
+      el('img', { src: b.icon, alt: '', class: 'px', width: 48, height: 48 }),
+      el('span', { class: 'title' }, b.name, el('span', { class: 'rarity' }, r.name)),
+      el('span', { class: 'effects' },
+        ...b.effectText.map((t) => el('span', {}, t)),
+        el('span', { class: 'flavor' }, b.flavor)),
+      row);
+    items.set(key, { kind: 'boon', u: b, el: node, input, of });
+    grid.append(node);
+  }
+  // after every boon is maxed, each further boon adds the overflow bonus
+  const over = { id: 'overflow', name: 'Extra boons', maxLevel: 9999, unbounded: true };
+  const { row, input, of } = levelRow('boons.overflow', over);
+  const overflow = el('div', { class: 'card boon overflow' },
+    el('img', { src: boons.list[0].icon, alt: '', class: 'px', width: 48, height: 48 }),
+    el('span', { class: 'title' }, 'Extra boons after all are maxed'),
+    el('span', { class: 'effects' }, el('span', {}, `Each: ${boons.overflow.effectText.join(', ')}`)),
+    row);
+  items.set('boons.overflow', { kind: 'overflow', u: over, boons, el: overflow, input, of });
+  grid.append(overflow);
+  const keys = boons.list.map((b) => `boons.${b.id}`);
+  return el('div', { class: 'group' },
+    el('div', { class: 'group-head' },
+      el('h2', {}, 'Boons'),
+      el('span', { class: 'muted small' }, 'How many times you picked each boon.'),
+      el('span', { class: 'spacer' }),
+      el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
+      el('button', { type: 'button', onclick: () => setMany([...keys, 'boons.overflow'], 0) }, 'Clear')),
+    grid);
+}
+
 // Connector lines between tree nodes, lit once the child is open.
 function drawLinks() {
   for (const shop of data.shops) {
@@ -265,8 +310,9 @@ function refresh() {
     it.input.max = max;
     it.input.disabled = !!reason;
     it.el.querySelectorAll('.row button').forEach((b) => { b.disabled = !!reason; });
-    it.of.textContent = reason ? '' : lv >= max ? `max ${max} ✓` : `of ${max}`;
-    it.el.classList.toggle('maxed', !reason && lv >= max);
+    it.of.textContent = reason ? (it.kind === 'overflow' ? reason : '')
+      : it.u.unbounded ? '' : lv >= max ? `max ${max} ✓` : `of ${max}`;
+    it.el.classList.toggle('maxed', !reason && !it.u.unbounded && lv >= max);
     it.el.classList.toggle('locked', !!reason);
     const tags = [
       it.u.corruptedOnly && el('span', { class: 'badge corrupt' }, 'Corrupted'),
@@ -275,7 +321,7 @@ function refresh() {
     if (it.kind === 'card') {
       it.title.replaceChildren(...[u.description || u.name, ...tags]);
       it.sub.textContent = u.description ? u.name : '';
-    } else {
+    } else if (it.kind === 'node') {
       it.badges.replaceChildren(...tags);
       it.note.textContent = reason ?? `Wave ${it.u.unlockWave}+`;
       it.note.classList.toggle('lock', !!reason);
@@ -304,7 +350,7 @@ function simInput() {
 
 function wireActions() {
   $('#corrupted').addEventListener('change', (e) => { corrupted = e.target.checked; refresh(); });
-  $('#max-all').addEventListener('click', () => setMany([...items.keys()], 'max'));
+  $('#max-all').addEventListener('click', () => setMany([...items.keys()].filter((k) => !items.get(k).u.unbounded), 'max'));
   $('#reset').addEventListener('click', () => {
     if (!confirm('Set every upgrade back to level 0?')) return;
     setup.levels = {};

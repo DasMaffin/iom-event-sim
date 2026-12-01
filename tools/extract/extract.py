@@ -200,8 +200,41 @@ class Extractor:
 
         training = self.training(upgrade_icon, describe)
 
+        # Boons (shown in the game's Training tab): picked from boss offers, each up to maxPicks
+        def bgr(c):                                     # GameMaker colours are 0xBBGGRR
+            return f'#{c & 255:02x}{(c >> 8) & 255:02x}{(c >> 16) & 255:02x}'
+        rarities = []
+        for r in self.structs('boons_get_rarities'):
+            p = self.plain(r, 'boon_rarity')
+            p['color'], p['textColor'] = bgr(p['color']), bgr(p['textColor'])
+            rarities.append(p)
+        boons = []
+        for p in self.built('boons_get_types'):
+            p['icon'] = upgrade_icon(p)
+            p['maxLevel'] = p['maxPicks']
+            p['effectText'] = [describe(e['stat'], e['amount']) for e in p['effects']]
+            boons.append(p)
+        overflow = [self.plain(e, 'boon_overflow') for e in self.structs('boons_get_overflow_effects')]
+        boon_info = {
+            'rarities': rarities,
+            'overflow': {'effects': overflow,
+                         'effectText': [describe(e['stat'], e['amount']) for e in overflow]},
+        }
+
+        # Pets ("Event Buddies", shown in the game's Snowflakes tab)
+        pet_sheet = self.first_sprite_ref('event_pets_get_sprite')
+        pets = []
+        for t in self.structs('event_pets_get_types'):
+            p = self.plain(t, 'pet')
+            p['icon'] = self.icon(pet_sheet, p['spriteFrame'])
+            p['description'] = describe(p['effect'], p['amountPerLevel'])
+            pets.append(p)
+        pet_title = next((s['text'][1] for s in self.structs('event_pets_get_layout')
+                          if s.get('kind') == ('str', 'title')), 'Event Buddies')
+        snow_groups.append({'title': pet_title, 'category': 'pets', 'kind': 'pets', 'upgrades': pets})
+
         needed = ('id', 'name', 'maxLevel', 'icon')
-        for p in [p for g in upgrade_groups + snow_groups for p in g['upgrades']] + training:
+        for p in [p for g in upgrade_groups + snow_groups for p in g['upgrades']] + training + boons:
             for k in needed:
                 if p.get(k) in (None, ''):
                     self.problems.append(f"{p.get('id')}: missing {k}")
@@ -215,7 +248,8 @@ class Extractor:
             'shops': [
                 {'id': 'upgrades', 'title': 'Refinery', 'groups': upgrade_groups},
                 {'id': 'snowfall', 'title': 'Snowflakes', 'groups': snow_groups},
-                {'id': 'training', 'title': 'Training', 'type': 'tree', 'nodes': training},
+                {'id': 'training', 'title': 'Training', 'type': 'tree', 'nodes': training,
+                 'boons': dict(boon_info, list=boons)},
             ],
         }
 
@@ -280,10 +314,12 @@ class Extractor:
             return f"{'-' if amount < 0 else '+'}{num(abs(amount))}{label}"
         return describe
 
-    # --- training (skill tree) -----------------------------------------------------
-    def training(self, upgrade_icon, describe):
+    # --- nested data built by a parent function ------------------------------------
+    def built(self, parent):
+        """Top-level records (those with an `id`) a parent builds at runtime, as field dicts
+        with arguments, nested effect lists and corrupted overrides filled in."""
         yy = self.yy
-        S = {n: (inside, name) for n, inside, name in yy.structs_of('training_get_stats', SCRIPT_FILE)}
+        S = {n: (inside, name) for n, inside, name in yy.structs_of(parent, SCRIPT_FILE)}
         nested = {inside: n for n, (inside, _) in S.items() if inside}
 
         def value(v):
@@ -305,12 +341,16 @@ class Extractor:
                 fields['corrupted'] = ('struct', obj(nested[n], []))
             return fields
 
+        out = []
+        for o in yy.eval_builder(parent):
+            if 'id' in dict(yy.struct_fields(S[o[1]][1])):   # effect structs belong to their record
+                out.append(self.plain(obj(o[1], o[2]), f'{parent}.{o[1]}'))
+        return out
+
+    # --- training (skill tree) -----------------------------------------------------
+    def training(self, upgrade_icon, describe):
         nodes = []
-        for o in yy.eval_builder('training_get_stats'):
-            fields = dict(yy.struct_fields(S[o[1]][1]))
-            if 'id' not in fields:
-                continue                                    # an effect struct; part of its node
-            p = self.plain(obj(o[1], o[2]), f'training.{o[1]}')
+        for p in self.built('training_get_stats'):
             p['icon'] = upgrade_icon(p)
             p['effectText'] = [describe(e['stat'], e['amount']) for e in p.get('effects', [])]
             nodes.append(p)

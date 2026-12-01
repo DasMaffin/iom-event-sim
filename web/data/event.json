@@ -1131,6 +1131,43 @@
        "description": "x1.03 Coin Income"
       }
      ]
+    },
+    {
+     "title": "Event Buddies",
+     "category": "pets",
+     "kind": "pets",
+     "upgrades": [
+      {
+       "id": "jingle_bug",
+       "name": "Jingle Bug",
+       "spriteFrame": 0,
+       "unlockCost": 500,
+       "maxLevel": 20,
+       "effect": "goldGain",
+       "amountPerLevel": 5,
+       "levelUpBase": 400,
+       "levelUpGrowth": 1.3,
+       "rollsOn": "kill",
+       "rollsOnText": "Monster Kills",
+       "icon": "img/icons/s114_0.png",
+       "description": "+5% Coin Income"
+      },
+      {
+       "id": "coal_sprite",
+       "name": "Coal Sprite",
+       "spriteFrame": 1,
+       "unlockCost": 3000,
+       "maxLevel": 20,
+       "effect": "goldenChance",
+       "amountPerLevel": 0.5,
+       "levelUpBase": 100,
+       "levelUpGrowth": 1.3,
+       "rollsOn": "mine",
+       "rollsOnText": "Ore Nodes Mined",
+       "icon": "img/icons/s114_1.png",
+       "description": "+0.5% Golden Resource Chance"
+      }
+     ]
     }
    ]
   },
@@ -2234,7 +2271,474 @@
       "+0.1% Lifesteal Chance"
      ]
     }
-   ]
+   ],
+   "boons": {
+    "rarities": [
+     {
+      "name": "Common",
+      "weight": 10,
+      "color": "#8f99a3",
+      "textColor": "#bec6ce"
+     },
+     {
+      "name": "Rare",
+      "weight": 4,
+      "color": "#05993b",
+      "textColor": "#46d778"
+     },
+     {
+      "name": "Epic",
+      "weight": 2,
+      "color": "#8223f6",
+      "textColor": "#b97dff"
+     },
+     {
+      "name": "Legendary",
+      "weight": 1,
+      "color": "#f6a22c",
+      "textColor": "#ffc86e"
+     }
+    ],
+    "overflow": {
+     "effects": [
+      {
+       "stat": "attack",
+       "amount": 2
+      },
+      {
+       "stat": "hpMax",
+       "amount": 5
+      }
+     ],
+     "effectText": [
+      "+2 Attack Damage",
+      "+5 Max Health"
+     ]
+    },
+    "list": [
+     {
+      "id": "ember_heart",
+      "name": "Ember Heart",
+      "rarity": 0,
+      "maxPicks": 8,
+      "iconFrame": 4,
+      "flavor": "A coal that never cools, tucked under your coat.",
+      "effects": [
+       {
+        "stat": "hpMax",
+        "amount": 15
+       }
+      ],
+      "icon": "img/icons/s490_4.png",
+      "maxLevel": 8,
+      "effectText": [
+       "+15 Max Health"
+      ]
+     },
+     {
+      "id": "whetstone",
+      "name": "Whetstone Blessing",
+      "rarity": 0,
+      "maxPicks": 5,
+      "iconFrame": 0,
+      "flavor": "The old smith's stone. Every edge it touches remembers.",
+      "effects": [
+       {
+        "stat": "attack",
+        "amount": 4
+       }
+      ],
+      "icon": "img/icons/s490_0.png",
+      "maxLevel": 5,
+      "effectText": [
+       "+4 Attack Damage"
+      ]
+     },
+     {
+      "id": "iron_hide",
+      "name": "Iron Hide",
+      "rarity": 0,
+      "maxPicks": 5,
+      "iconFrame": 11,
+      "flavor": "Skin like a mine cart. Dents, never breaks.",
+      "effects": [
+       {
+        "stat": "armor",
+        "amount": 2
+       }
+      ],
+      "icon": "img/icons/s490_11.png",
+      "maxLevel": 5,
+      "effectText": [
+       "+2 Armor"
+      ]
+     },
+     {
+      "id": "miners_grit",
+      "name": "Miner's Grit",
+      "rarity": 0,
+      "maxPicks": 8,
+      "iconFrame": 3,
+      "flavor": "Swing until the rock gives up first.",
+      "effects": [
+       {
+        "stat": "tapDamage",
+        "amount": 3
+       }
+      ],
+      "icon": "img/icons/s490_3.png",
+      "maxLevel": 8,
+      "effectText": [
+       "+3 Resource Tap Damage"
+      ]
+     },
+     {
+      "id": "lucky_coin",
+      "name": "Lucky Coin",
+      "rarity": 0,
+      "maxPicks": 5,
+      "iconSprite": {
+       "sprite": 476
+      },
+      "iconFrame": 0,
+      "flavor": "Heads you win. Tails you also win, slightly.",
+      "effects": [
+       {
+        "stat": "goldGain",
+        "amount": 15
+       }
+      ],
+      "icon": "img/icons/s476_0.png",
+      "maxLevel": 5,
+      "effectText": [
+       "+15% Coin Income"
+      ]
+     },
+     {
+      "id": "bellows_charm",
+      "name": "Bellows Charm",
+      "rarity": 0,
+      "maxPicks": 5,
+      "iconFrame": 10,
+      "flavor": "A tiny bellows that never stops puffing.",
+      "effects": [
+       {
+        "stat": "refineSpeed",
+        "amount": 15
+       }
+      ],
+      "icon": "img/icons/s490_10.png",
+      "maxLevel": 5,
+      "effectText": [
+       "+15% Refine Speed"
+      ]
+     },
+     {
+      "id": "quickstep",
+      "name": "Quickstep Wraps",
+      "rarity": 1,
+      "maxPicks": 3,
+      "iconFrame": 1,
+      "flavor": "Lighter boots, faster blade.",
+      "effects": [
+       {
+        "stat": "attackDelay",
+        "amount": -0.1
+       }
+      ],
+      "icon": "img/icons/s490_1.png",
+      "maxLevel": 3,
+      "effectText": [
+       "-0.1s Attack Time"
+      ]
+     },
+     {
+      "id": "hawk_eye",
+      "name": "Hawk Eye",
+      "rarity": 1,
+      "maxPicks": 5,
+      "iconFrame": 2,
+      "flavor": "You see the crack before it forms.",
+      "effects": [
+       {
+        "stat": "critChance",
+        "amount": 3
+       }
+      ],
+      "icon": "img/icons/s490_2.png",
+      "maxLevel": 5,
+      "effectText": [
+       "+3% Crit Chance"
+      ]
+     },
+     {
+      "id": "frost_ward",
+      "name": "Frost Ward",
+      "rarity": 1,
+      "maxPicks": 3,
+      "iconFrame": 8,
+      "flavor": "Blows slide off you like sleet off a roof.",
+      "effects": [
+       {
+        "stat": "dodge",
+        "amount": 4
+       }
+      ],
+      "icon": "img/icons/s490_8.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+4% Dodge"
+      ]
+     },
+     {
+      "id": "spirit_pick",
+      "name": "Helpful Wildlife",
+      "rarity": 1,
+      "maxPicks": 3,
+      "iconFrame": 9,
+      "flavor": "Little forest friends fetch what you leave behind.",
+      "effects": [
+       {
+        "stat": "autoChance",
+        "amount": 3
+       }
+      ],
+      "icon": "img/icons/s490_9.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+3% Resource Auto Mine"
+      ]
+     },
+     {
+      "id": "deep_veins",
+      "name": "Deep Veins",
+      "rarity": 1,
+      "maxPicks": 3,
+      "iconFrame": 13,
+      "flavor": "The ground gives up more of its secrets.",
+      "effects": [
+       {
+        "stat": "maxResources",
+        "amount": 2
+       }
+      ],
+      "icon": "img/icons/s490_13.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+2 Max Resources On Field"
+      ]
+     },
+     {
+      "id": "frostbite_rune",
+      "name": "Frostbite Rune",
+      "rarity": 2,
+      "maxPicks": 3,
+      "iconFrame": 11,
+      "flavor": "Everything near you goes stiff and brittle.",
+      "effects": [
+       {
+        "stat": "enemyArmor",
+        "amount": -2
+       },
+       {
+        "stat": "enemyAttack",
+        "amount": -1
+       }
+      ],
+      "icon": "img/icons/s490_11.png",
+      "maxLevel": 3,
+      "effectText": [
+       "-2 Enemy Armor",
+       "-1 Enemy Attack Damage"
+      ]
+     },
+     {
+      "id": "giants_might",
+      "name": "Giant's Might",
+      "rarity": 2,
+      "maxPicks": 3,
+      "iconFrame": 14,
+      "flavor": "Borrowed from something much bigger. It wants it back.",
+      "effects": [
+       {
+        "stat": "attack",
+        "amount": 5
+       },
+       {
+        "stat": "hpMax",
+        "amount": 25
+       }
+      ],
+      "icon": "img/icons/s490_14.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+5 Attack Damage",
+       "+25 Max Health"
+      ]
+     },
+     {
+      "id": "executioner",
+      "name": "Executioner's Edge",
+      "rarity": 2,
+      "maxPicks": 3,
+      "iconFrame": 3,
+      "flavor": "When it lands, it lands for good.",
+      "effects": [
+       {
+        "stat": "critMult",
+        "amount": 0.5
+       }
+      ],
+      "icon": "img/icons/s490_3.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+0.5x Crit Damage"
+      ]
+     },
+     {
+      "id": "evergreen_sap",
+      "name": "Evergreen Dew",
+      "rarity": 2,
+      "maxPicks": 3,
+      "iconFrame": 15,
+      "flavor": "Morning dew off the pines. It mends whatever it touches.",
+      "effects": [
+       {
+        "stat": "hpRegen",
+        "amount": 1
+       }
+      ],
+      "icon": "img/icons/s490_15.png",
+      "maxLevel": 3,
+      "effectText": [
+       "+1/s Health Regen"
+      ]
+     },
+     {
+      "id": "titans_grip",
+      "name": "Titan's Grip",
+      "rarity": 2,
+      "maxPicks": 2,
+      "iconFrame": 3,
+      "flavor": "Rocks crack just from being looked at.",
+      "effects": [
+       {
+        "stat": "tapDamage",
+        "amount": 8
+       },
+       {
+        "stat": "autoChance",
+        "amount": 2
+       }
+      ],
+      "icon": "img/icons/s490_3.png",
+      "maxLevel": 2,
+      "effectText": [
+       "+8 Resource Tap Damage",
+       "+2% Resource Auto Mine"
+      ]
+     },
+     {
+      "id": "dragon_heart",
+      "name": "Dragon Heart",
+      "rarity": 3,
+      "maxPicks": 2,
+      "iconFrame": 4,
+      "flavor": "Still warm. Still beating. Now it beats for you.",
+      "effects": [
+       {
+        "stat": "hpMax",
+        "amount": 60
+       },
+       {
+        "stat": "hpRegen",
+        "amount": 1
+       }
+      ],
+      "icon": "img/icons/s490_4.png",
+      "maxLevel": 2,
+      "effectText": [
+       "+60 Max Health",
+       "+1/s Health Regen"
+      ]
+     },
+     {
+      "id": "storm_blade",
+      "name": "Storm Blade",
+      "rarity": 3,
+      "maxPicks": 1,
+      "iconFrame": 1,
+      "flavor": "It strikes twice before the thunder arrives.",
+      "effects": [
+       {
+        "stat": "attackDelay",
+        "amount": -0.3
+       }
+      ],
+      "icon": "img/icons/s490_1.png",
+      "maxLevel": 1,
+      "effectText": [
+       "-0.3s Attack Time"
+      ]
+     },
+     {
+      "id": "kings_ransom",
+      "name": "King's Ransom",
+      "rarity": 3,
+      "maxPicks": 1,
+      "iconSprite": {
+       "sprite": 476
+      },
+      "iconFrame": 0,
+      "flavor": "The Snow King's hoard, and the furnace he kept it in.",
+      "effects": [
+       {
+        "stat": "goldMultRansom",
+        "amount": 20
+       },
+       {
+        "stat": "refineSpeed",
+        "amount": 25
+       }
+      ],
+      "icon": "img/icons/s476_0.png",
+      "maxLevel": 1,
+      "effectText": [
+       "x1.2 Coin Income",
+       "+25% Refine Speed"
+      ]
+     },
+     {
+      "id": "snow_crown",
+      "name": "Snow King's Crown",
+      "rarity": 3,
+      "maxPicks": 1,
+      "iconFrame": 13,
+      "flavor": "Heavy is the head. Heavier is the hammer.",
+      "effects": [
+       {
+        "stat": "attack",
+        "amount": 15
+       },
+       {
+        "stat": "armor",
+        "amount": 4
+       },
+       {
+        "stat": "critChance",
+        "amount": 5
+       }
+      ],
+      "icon": "img/icons/s490_13.png",
+      "maxLevel": 1,
+      "effectText": [
+       "+15 Attack Damage",
+       "+4 Armor",
+       "+5% Crit Chance"
+      ]
+     }
+    ]
+   }
   }
  ]
 }

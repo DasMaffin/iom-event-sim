@@ -92,6 +92,15 @@ main { padding: 0 24px 24px; }
 .card .sub-name { color: var(--muted); font-size: 12px; align-self: start; }
 .small { font-size: 12px; }
 
+/* boons */
+.card.boon { border-left: 4px solid var(--rarity, var(--line)); }
+.card.boon .title { align-self: start; }
+.card.boon .rarity { color: var(--rarity-text); font-size: 11px; font-weight: 600; border: 1px solid var(--rarity); border-radius: 999px; padding: 0 7px; }
+.card.boon .effects { grid-column: 2; display: flex; flex-direction: column; font-size: 13px; }
+.card.boon .flavor { color: var(--muted); font-style: italic; font-size: 12px; margin-top: 2px; }
+.card.boon.overflow { border-left-color: var(--accent); }
+.card.boon.overflow .of { color: var(--gold); font-size: 12px; }
+
 /* training tree */
 .tree-scroll { overflow-x: auto; padding-bottom: 8px; }
 .tree { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 26px 10px; min-width: 900px; padding: 4px 0; }
