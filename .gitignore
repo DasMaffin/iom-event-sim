@@ -1,0 +1,12 @@
+# Game files and decompile output stay local
+*.xapk
+*.apk
+_extract/
+
+# Build output
+sim/target/
+web/pkg/
+
+# Local tooling
+.claude/
+__pycache__/

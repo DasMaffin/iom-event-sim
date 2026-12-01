@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IOM Event Simulator</title>
+  <link rel="icon" href="img/icons/s109_11.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="img/icons/s109_11.png" alt="" class="px" width="32" height="32">
+      <div>
+        <h1>IOM Event Simulator</h1>
+        <p class="sub" id="source">Loading event data…</p>
+      </div>
+    </div>
+    <div class="actions">
+      <label class="switch" title="Corrupted events raise some max levels and add corrupted-only upgrades">
+        <input type="checkbox" id="corrupted">
+        <span class="track"><span class="thumb"></span></span>
+        <span>Corrupted</span>
+      </label>
+      <button type="button" id="max-all">Max all</button>
+      <button type="button" id="reset">Reset</button>
+      <button type="button" id="export">Export</button>
+      <label class="button">Import<input type="file" id="import" accept="application/json,.json" hidden></label>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+
+  <main id="shops"></main>
+
+  <section class="sim" aria-labelledby="sim-title">
+    <h2 id="sim-title">Simulation</h2>
+    <p class="muted" id="sim-status">Checking simulator…</p>
+    <button type="button" id="run" disabled>Run simulation</button>
+    <pre id="sim-output" hidden></pre>
+  </section>
+
+  <footer>
+    <span id="saved" class="muted">Your setup is saved in this browser only.</span>
+    <span class="muted">Fan-made tool. Game data and art © their owners.</span>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

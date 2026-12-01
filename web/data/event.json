@@ -1,0 +1,1130 @@
+{
+ "game": {
+  "name": "Idle Obelisk Miner",
+  "version": "2.2.61"
+ },
+ "extracted": "2026-12-01",
+ "event": {
+  "theme": "Christmas"
+ },
+ "resources": [
+  {
+   "name": "Bauble",
+   "usesGems": 0,
+   "oreSprite": {
+    "sprite": 109
+   },
+   "oreFrame": 0,
+   "oreGoldenFrame": 15,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 5,
+   "hpMax": 10,
+   "yield": 1,
+   "weight": 6,
+   "unlockWave": 1,
+   "barName": "Bauble Bar",
+   "oresPerBar": 10,
+   "refineSeconds": 60,
+   "index": 0,
+   "barIcon": "img/icons/s109_5.png",
+   "oreIcon": "img/icons/s109_0.png"
+  },
+  {
+   "name": "Milk & Cookies",
+   "usesGems": 0,
+   "oreSprite": {
+    "sprite": 109
+   },
+   "oreFrame": 1,
+   "oreGoldenFrame": 16,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 6,
+   "hpMax": 40,
+   "yield": 1,
+   "weight": 3,
+   "unlockWave": 6,
+   "barName": "Cookie Bar",
+   "oresPerBar": 8,
+   "refineSeconds": 90,
+   "index": 1,
+   "barIcon": "img/icons/s109_6.png",
+   "oreIcon": "img/icons/s109_1.png"
+  },
+  {
+   "name": "Gingerbread",
+   "usesGems": 0,
+   "oreSprite": {
+    "sprite": 109
+   },
+   "oreFrame": 2,
+   "oreGoldenFrame": 17,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 7,
+   "hpMax": 70,
+   "yield": 1,
+   "weight": 2,
+   "unlockWave": 11,
+   "barName": "Gingerbread Bar",
+   "oresPerBar": 7,
+   "refineSeconds": 120,
+   "index": 2,
+   "barIcon": "img/icons/s109_7.png",
+   "oreIcon": "img/icons/s109_2.png"
+  },
+  {
+   "name": "Sleigh Bells",
+   "usesGems": 0,
+   "oreSprite": {
+    "sprite": 109
+   },
+   "oreFrame": 3,
+   "oreGoldenFrame": 18,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 8,
+   "hpMax": 110,
+   "yield": 1,
+   "weight": 1,
+   "unlockWave": 16,
+   "barName": "Sleigh Bell Bar",
+   "oresPerBar": 5,
+   "refineSeconds": 150,
+   "index": 3,
+   "barIcon": "img/icons/s109_8.png",
+   "oreIcon": "img/icons/s109_3.png"
+  },
+  {
+   "name": "Gem",
+   "usesGems": 1,
+   "oreSprite": {
+    "sprite": 600
+   },
+   "oreFrame": 0,
+   "oreGoldenFrame": 0,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 10,
+   "hpMax": 1,
+   "yield": 0,
+   "weight": 0,
+   "unlockWave": 1,
+   "barName": "Gem Bar",
+   "oresPerBar": 15,
+   "refineSeconds": 90,
+   "index": 4,
+   "barIcon": "img/icons/s109_10.png",
+   "oreIcon": "img/icons/s600_0.png"
+  },
+  {
+   "name": "Holly",
+   "usesGems": 0,
+   "corruptedOnly": 1,
+   "oreSprite": {
+    "sprite": 109
+   },
+   "oreFrame": 4,
+   "oreGoldenFrame": 19,
+   "barSprite": {
+    "sprite": 109
+   },
+   "barFrame": 9,
+   "hpMax": 200,
+   "yield": 1,
+   "weight": 1,
+   "unlockWave": 51,
+   "barName": "Holly Bar",
+   "oresPerBar": 5,
+   "refineSeconds": 180,
+   "index": 5,
+   "barIcon": "img/icons/s109_9.png",
+   "oreIcon": "img/icons/s109_4.png"
+  }
+ ],
+ "flakes": [
+  {
+   "id": "normal",
+   "name": "Snowflake",
+   "value": 1,
+   "frame": 11,
+   "tint": 16777215,
+   "color": 16776960,
+   "icon": "img/icons/s109_11.png"
+  },
+  {
+   "id": "golden",
+   "name": "Golden Snowflake",
+   "value": 5,
+   "frame": 12,
+   "tint": 5298175,
+   "color": 5298175,
+   "icon": "img/icons/s109_12.png"
+  },
+  {
+   "id": "rainbow",
+   "name": "Rainbow Snowflake",
+   "value": 5,
+   "multipliesType": "golden",
+   "frame": 13,
+   "tint": -1,
+   "color": -1,
+   "icon": "img/icons/s109_13.png"
+  }
+ ],
+ "shops": [
+  {
+   "id": "upgrades",
+   "title": "Upgrades",
+   "groups": [
+    {
+     "title": "Gem Bar",
+     "icon": "img/icons/s109_10.png",
+     "resource": 4,
+     "corruptedOnly": false,
+     "upgrades": [
+      {
+       "id": "boon_offering",
+       "name": "Gem Offering",
+       "description": "Unlock a Boon",
+       "iconFrame": 12,
+       "effect": "",
+       "grantsBoon": 1,
+       "amountPerLevel": 1,
+       "barType": 4,
+       "baseCost": 10,
+       "costStep": 5,
+       "costGrowth": 1,
+       "maxLevel": 5,
+       "corrupted": {
+        "maxLevel": 10,
+        "baseCost": 25
+       },
+       "icon": "img/icons/s490_12.png"
+      },
+      {
+       "id": "gemmed_blade",
+       "name": "Gemmed Blade",
+       "description": "+5 Attack Damage",
+       "iconFrame": 0,
+       "effect": "attack",
+       "amountPerLevel": 5,
+       "barType": 4,
+       "baseCost": 2,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "gem_heart",
+       "name": "Gem Heart",
+       "description": "+15 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMax",
+       "amountPerLevel": 15,
+       "barType": 4,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "gilded_purse",
+       "name": "Gilded Purse",
+       "description": "+20% Coin Income",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "effect": "goldGain",
+       "amountPerLevel": 20,
+       "barType": 4,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 5,
+       "corrupted": {
+        "maxLevel": 10
+       },
+       "icon": "img/icons/s476_0.png"
+      },
+      {
+       "id": "gem_pick",
+       "name": "Gem Fang",
+       "description": "+0.3% Lifesteal Chance",
+       "iconFrame": 15,
+       "effect": "lifesteal",
+       "amountPerLevel": 0.3,
+       "barType": 4,
+       "baseCost": 5,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "icon": "img/icons/s490_15.png"
+      },
+      {
+       "id": "gem_shatter",
+       "name": "Gem Seeds",
+       "description": "+3% Resource Spawn Rate",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 0,
+       "effect": "spawnRate",
+       "amountPerLevel": 3,
+       "barType": 4,
+       "baseCost": 7,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "icon": "img/icons/s109_0.png"
+      },
+      {
+       "id": "auto_refine_gem",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nGem Bar Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 10,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 4,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "icon": "img/icons/s109_10.png"
+      },
+      {
+       "id": "gem_vigor",
+       "name": "Gem Vigor",
+       "description": "x1.1 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMaxMult",
+       "amountPerLevel": 10,
+       "barType": 4,
+       "baseCost": 50,
+       "costStep": 100,
+       "costGrowth": 1,
+       "maxLevel": 5,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "gem_fortune",
+       "name": "Gem Fortune",
+       "description": "x1.05 Coin Income",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "effect": "goldMult",
+       "amountPerLevel": 5,
+       "barType": 4,
+       "baseCost": 100,
+       "costStep": 100,
+       "costGrowth": 1,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s476_0.png"
+      }
+     ]
+    },
+    {
+     "title": "Bauble Bar",
+     "icon": "img/icons/s109_5.png",
+     "resource": 0,
+     "corruptedOnly": false,
+     "upgrades": [
+      {
+       "id": "tap_damage",
+       "name": "Sharper Pickaxe",
+       "description": "+1 Resource\nTap Damage",
+       "iconFrame": 3,
+       "effect": "tapDamage",
+       "amountPerLevel": 1,
+       "barType": 0,
+       "baseCost": 2,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "amountPerLevel": 2,
+        "description": "+2 Resource\nTap Damage"
+       },
+       "icon": "img/icons/s490_3.png"
+      },
+      {
+       "id": "auto_chance",
+       "name": "Spirit Pick",
+       "description": "+1% Resource\nAuto Mine Chance",
+       "iconFrame": 8,
+       "effect": "autoChance",
+       "amountPerLevel": 1,
+       "barType": 0,
+       "baseCost": 4,
+       "costGrowth": 1.4,
+       "maxLevel": 12,
+       "corrupted": {
+        "maxLevel": 18
+       },
+       "icon": "img/icons/s490_8.png"
+      },
+      {
+       "id": "stone_edge",
+       "name": "Glass Edge",
+       "description": "+1 Attack Damage",
+       "iconFrame": 0,
+       "effect": "attack",
+       "amountPerLevel": 1,
+       "barType": 0,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "tinsel_wrap",
+       "name": "Tinsel Wrap",
+       "description": "+4 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMax",
+       "amountPerLevel": 4,
+       "barType": 0,
+       "baseCost": 2,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "auto_refine_bauble",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nBauble Bar Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 5,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 0,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "icon": "img/icons/s109_5.png"
+      },
+      {
+       "id": "bauble_shell",
+       "name": "Bauble Shell",
+       "description": "+1 Armor",
+       "iconFrame": 11,
+       "effect": "armor",
+       "amountPerLevel": 1,
+       "barType": 0,
+       "baseCost": 10,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_11.png"
+      }
+     ]
+    },
+    {
+     "title": "Cookie Bar",
+     "icon": "img/icons/s109_6.png",
+     "resource": 1,
+     "corruptedOnly": false,
+     "upgrades": [
+      {
+       "id": "player_attack",
+       "name": "Honed Blade",
+       "description": "+2 Attack Damage",
+       "iconFrame": 0,
+       "effect": "attack",
+       "amountPerLevel": 2,
+       "barType": 1,
+       "baseCost": 2,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "refine_speed",
+       "name": "Hot Coals",
+       "description": "+10% Refining Speed",
+       "iconFrame": 10,
+       "effect": "refineSpeed",
+       "amountPerLevel": 10,
+       "barType": 1,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "icon": "img/icons/s490_10.png"
+      },
+      {
+       "id": "sugar_rush",
+       "name": "Sugar Rush",
+       "description": "+1% Crit Chance",
+       "iconFrame": 2,
+       "effect": "critChance",
+       "amountPerLevel": 1,
+       "barType": 1,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "icon": "img/icons/s490_2.png"
+      },
+      {
+       "id": "cookie_jar",
+       "name": "Cookie Jar",
+       "description": "+7% Coin Income",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "effect": "goldGain",
+       "amountPerLevel": 7,
+       "barType": 1,
+       "baseCost": 5,
+       "costGrowth": 1.4,
+       "maxLevel": 5,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s476_0.png"
+      },
+      {
+       "id": "auto_refine_cookie",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nCookie Bar Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 6,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 1,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "icon": "img/icons/s109_6.png"
+      },
+      {
+       "id": "cookie_feast",
+       "name": "Cookie Feast",
+       "description": "+6 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMax",
+       "amountPerLevel": 6,
+       "barType": 1,
+       "baseCost": 12,
+       "costGrowth": 1.4,
+       "maxLevel": 8,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_4.png"
+      }
+     ]
+    },
+    {
+     "title": "Gingerbread Bar",
+     "icon": "img/icons/s109_7.png",
+     "resource": 2,
+     "corruptedOnly": false,
+     "upgrades": [
+      {
+       "id": "max_resources",
+       "name": "Deep Veins",
+       "description": "+1 Max Resources\nOn Field",
+       "iconFrame": 9,
+       "effect": "maxResources",
+       "amountPerLevel": 1,
+       "barType": 2,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 6,
+       "icon": "img/icons/s490_9.png"
+      },
+      {
+       "id": "refinery_capacity",
+       "name": "Gilded Ore",
+       "description": "+0.5% Golden\nResource Chance",
+       "iconSprite": {
+        "sprite": 623
+       },
+       "iconFrame": 0,
+       "effect": "goldenChance",
+       "amountPerLevel": 0.5,
+       "barType": 2,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "icon": "img/icons/s623_0.png"
+      },
+      {
+       "id": "ginger_snap",
+       "name": "Ginger Snap",
+       "description": "+0.05x Crit Damage",
+       "iconFrame": 3,
+       "effect": "critMult",
+       "amountPerLevel": 0.05,
+       "barType": 2,
+       "baseCost": 4,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s490_3.png"
+      },
+      {
+       "id": "candy_cane_divining",
+       "name": "Candy Cane Rod",
+       "description": "-0.4s Resource\nSpawn Time",
+       "iconFrame": 9,
+       "effect": "spawnDelay",
+       "amountPerLevel": -0.4,
+       "barType": 2,
+       "baseCost": 7,
+       "costGrowth": 1.4,
+       "maxLevel": 5,
+       "icon": "img/icons/s490_9.png"
+      },
+      {
+       "id": "auto_refine_gingerbread",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nGingerbread Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 7,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 2,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "icon": "img/icons/s109_7.png"
+      },
+      {
+       "id": "stale_gingerbread",
+       "name": "Stale Gingerbread",
+       "description": "-1 Enemy Attack\nDamage",
+       "iconFrame": 8,
+       "effect": "enemyAttack",
+       "amountPerLevel": -1,
+       "barType": 2,
+       "baseCost": 15,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_8.png"
+      }
+     ]
+    },
+    {
+     "title": "Sleigh Bell Bar",
+     "icon": "img/icons/s109_8.png",
+     "resource": 3,
+     "corruptedOnly": false,
+     "upgrades": [
+      {
+       "id": "gold_gain",
+       "name": "Lucky Ledger",
+       "description": "+10% Coin Income",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "effect": "goldGain",
+       "amountPerLevel": 10,
+       "barType": 3,
+       "baseCost": 3,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "icon": "img/icons/s476_0.png"
+      },
+      {
+       "id": "jade_skin",
+       "name": "Brass Plating",
+       "description": "+1 Armor",
+       "iconFrame": 11,
+       "effect": "armor",
+       "amountPerLevel": 1,
+       "barType": 3,
+       "baseCost": 4,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s490_11.png"
+      },
+      {
+       "id": "reindeer_fang",
+       "name": "Reindeer Fang",
+       "description": "+0.4/s Health Regen",
+       "iconFrame": 4,
+       "effect": "hpRegen",
+       "amountPerLevel": 0.4,
+       "barType": 3,
+       "baseCost": 8,
+       "costGrowth": 1.4,
+       "maxLevel": 5,
+       "corrupted": {
+        "maxLevel": 15
+       },
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "jingle_step",
+       "name": "Jingle Step",
+       "description": "-0.02s Attack Time",
+       "iconFrame": 1,
+       "effect": "attackDelay",
+       "amountPerLevel": -0.02,
+       "barType": 3,
+       "baseCost": 6,
+       "costGrowth": 1.4,
+       "maxLevel": 8,
+       "icon": "img/icons/s490_1.png"
+      },
+      {
+       "id": "auto_refine_sleigh_bell",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nSleigh Bell Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 8,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 3,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "icon": "img/icons/s109_8.png"
+      },
+      {
+       "id": "jingle_dodge",
+       "name": "Jingle Dodge",
+       "description": "+0.5% Dodge Chance",
+       "iconFrame": 8,
+       "effect": "dodge",
+       "amountPerLevel": 0.5,
+       "barType": 3,
+       "baseCost": 8,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_8.png"
+      }
+     ]
+    },
+    {
+     "title": "Holly Bar",
+     "icon": "img/icons/s109_9.png",
+     "resource": 5,
+     "corruptedOnly": true,
+     "upgrades": [
+      {
+       "id": "holly_blade",
+       "name": "Holly Blade",
+       "description": "+3 Attack Damage",
+       "iconFrame": 0,
+       "effect": "attack",
+       "amountPerLevel": 3,
+       "barType": 5,
+       "baseCost": 5,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "holly_wreath",
+       "name": "Holly Wreath",
+       "description": "+8 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMax",
+       "amountPerLevel": 8,
+       "barType": 5,
+       "baseCost": 6,
+       "costGrowth": 1.4,
+       "maxLevel": 12,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "holly_pick",
+       "name": "Holly Pick",
+       "description": "+4 Resource\nTap Damage",
+       "iconFrame": 3,
+       "effect": "tapDamage",
+       "amountPerLevel": 4,
+       "barType": 5,
+       "baseCost": 4,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_3.png"
+      },
+      {
+       "id": "holly_fortune",
+       "name": "Holly Fortune",
+       "description": "x1.05 Coin Income",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "effect": "goldMult",
+       "amountPerLevel": 5,
+       "barType": 5,
+       "baseCost": 10,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s476_0.png"
+      },
+      {
+       "id": "holly_heart",
+       "name": "Holly Heart",
+       "description": "x1.05 Max Health",
+       "iconFrame": 4,
+       "effect": "hpMaxMult",
+       "amountPerLevel": 5,
+       "barType": 5,
+       "baseCost": 15,
+       "costGrowth": 1.4,
+       "maxLevel": 5,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "auto_refine_holly",
+       "name": "Auto Refine",
+       "description": "Unlocks Auto\nHolly Bar Refining",
+       "iconSprite": {
+        "sprite": 109
+       },
+       "iconFrame": 9,
+       "effect": "",
+       "unlocksAutoRefine": 1,
+       "amountPerLevel": 1,
+       "barType": 5,
+       "baseCost": 10,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s109_9.png"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "snowfall",
+   "title": "Snowfall",
+   "groups": [
+    {
+     "title": "Passive Upgrades",
+     "category": "passive",
+     "upgrades": [
+      {
+       "id": "auto_catch",
+       "category": "passive",
+       "name": "Snowflake Auto Catch",
+       "kind": "autoCatch",
+       "flakeType": "normal",
+       "amountPerLevel": 4,
+       "baseCost": 10,
+       "costGrowth": 1.4,
+       "earlyCosts": [
+        1,
+        3,
+        9,
+        18,
+        34
+       ],
+       "maxLevel": 25,
+       "catchPointMin": 0.3,
+       "catchPointMax": 0.55,
+       "icon": "img/icons/s109_11.png"
+      },
+      {
+       "id": "flurry",
+       "category": "passive",
+       "name": "Flurry",
+       "kind": "spawnRate",
+       "flakeType": "normal",
+       "amountPerLevel": 5,
+       "baseCost": 10,
+       "costGrowth": 1.25,
+       "maxLevel": 20,
+       "icon": "img/icons/s109_11.png"
+      },
+      {
+       "id": "golden_flakes",
+       "category": "passive",
+       "name": "Golden Snowflakes",
+       "kind": "chance",
+       "flakeType": "golden",
+       "amountPerLevel": 2,
+       "baseCost": 100,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corrupted": {
+        "maxLevel": 25
+       },
+       "icon": "img/icons/s109_12.png"
+      },
+      {
+       "id": "golden_multiplier",
+       "category": "passive",
+       "name": "Golden Multiplier",
+       "kind": "multiplier",
+       "flakeType": "golden",
+       "amountPerLevel": 1,
+       "baseCost": 250,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s109_12.png"
+      },
+      {
+       "id": "rainbow_flakes",
+       "category": "passive",
+       "name": "Rainbow Snowflakes",
+       "kind": "chance",
+       "flakeType": "rainbow",
+       "amountPerLevel": 1,
+       "baseCost": 500,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s109_13.png"
+      },
+      {
+       "id": "rainbow_multiplier",
+       "category": "passive",
+       "name": "Rainbow Multiplier",
+       "kind": "multiplier",
+       "flakeType": "rainbow",
+       "amountPerLevel": 1,
+       "baseCost": 1000,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corrupted": {
+        "maxLevel": 20
+       },
+       "icon": "img/icons/s109_13.png"
+      }
+     ]
+    },
+    {
+     "title": "Active Upgrades",
+     "category": "active",
+     "upgrades": [
+      {
+       "id": "snowball",
+       "category": "active",
+       "name": "Snowball",
+       "kind": "ability",
+       "flakeType": "normal",
+       "amountPerLevel": 0,
+       "baseCost": 100,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "snowflakesPerSnowball": 10,
+       "damageMult": 2,
+       "icon": "img/icons/s109_11.png"
+      },
+      {
+       "id": "blizzard",
+       "category": "active",
+       "name": "Blizzard",
+       "kind": "ability",
+       "flakeType": "normal",
+       "amountPerLevel": 0,
+       "baseCost": 2500,
+       "costGrowth": 1,
+       "maxLevel": 1,
+       "chance": 0.5,
+       "flakeCount": 10,
+       "icon": "img/icons/s109_11.png"
+      }
+     ]
+    },
+    {
+     "title": "Upgrades",
+     "category": "stats",
+     "upgrades": [
+      {
+       "id": "frost_edge",
+       "category": "stats",
+       "name": "Frost Edge",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "attack",
+       "iconFrame": 0,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 2,
+       "baseCost": 600,
+       "costGrowth": 1.4,
+       "maxLevel": 20,
+       "corrupted": {
+        "maxLevel": 30
+       },
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "icy_pick",
+       "category": "stats",
+       "name": "Icy Pick",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "tapDamage",
+       "iconFrame": 3,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 1,
+       "baseCost": 100,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corrupted": {
+        "maxLevel": 30
+       },
+       "icon": "img/icons/s490_3.png"
+      },
+      {
+       "id": "snow_coat",
+       "category": "stats",
+       "name": "Snow Coat",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "hpMax",
+       "iconFrame": 4,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 6,
+       "baseCost": 150,
+       "costGrowth": 1.4,
+       "maxLevel": 25,
+       "corrupted": {
+        "maxLevel": 35
+       },
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "icicle_strike",
+       "category": "stats",
+       "name": "Icicle Strike",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "critMult",
+       "iconFrame": 3,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 0.02,
+       "baseCost": 800,
+       "costGrowth": 1.4,
+       "maxLevel": 20,
+       "icon": "img/icons/s490_3.png"
+      },
+      {
+       "id": "frost_vigor",
+       "category": "stats",
+       "name": "Frost Vigor",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "hpMaxMult",
+       "iconFrame": 4,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 2,
+       "baseCost": 5000,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_4.png"
+      },
+      {
+       "id": "frost_fury",
+       "category": "stats",
+       "name": "Frost Fury",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "attackMult",
+       "iconFrame": 0,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 2,
+       "baseCost": 8000,
+       "costGrowth": 1.4,
+       "maxLevel": 15,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s490_0.png"
+      },
+      {
+       "id": "frost_pick",
+       "category": "stats",
+       "name": "Frost Pick",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "goldenMultPercent",
+       "iconSprite": {
+        "sprite": 625
+       },
+       "iconFrame": 0,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 4,
+       "baseCost": 7000,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s625_0.png"
+      },
+      {
+       "id": "frost_fortune",
+       "category": "stats",
+       "name": "Frost Fortune",
+       "kind": "stat",
+       "flakeType": "normal",
+       "effect": "goldMult",
+       "iconSprite": {
+        "sprite": 476
+       },
+       "iconFrame": 0,
+       "isAlwaysOpen": 1,
+       "amountPerLevel": 3,
+       "baseCost": 6000,
+       "costGrowth": 1.4,
+       "maxLevel": 10,
+       "corruptedOnly": 1,
+       "icon": "img/icons/s476_0.png"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

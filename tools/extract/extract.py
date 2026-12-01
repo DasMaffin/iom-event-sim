@@ -1,0 +1,231 @@
+"""Extracts the current event's data and icons from an Idle Obelisk Miner .xapk.
+
+usage: python tools/extract/extract.py [path/to/game.xapk]
+
+Writes web/data/event.json and web/img/icons/*.png. Fails instead of writing
+if any value the page needs could not be resolved, so a game update that
+changes the code shape shows up here and not as wrong numbers on the page.
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import sys
+import zipfile
+
+from capstone.arm64 import ARM64_OP_IMM
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gm_data import GMData  # noqa: E402
+from yyc import YYC  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+WORK = os.path.join(ROOT, '_extract')
+SCRIPT_FILE = 'sfEventNew'          # the new (2.2.x) event; the old one lives in funEvent*/controllerEvent
+SPRITE = 1                          # GameMaker asset-reference type for sprites
+
+
+def unpack(xapk):
+    """Pulls the base APK's game.droid and the arm64 split's libyoyo.so out of the .xapk."""
+    os.makedirs(WORK, exist_ok=True)
+    droid = os.path.join(WORK, 'game.droid')
+    lib = os.path.join(WORK, 'libyoyo.so')
+    stamp = os.path.join(WORK, 'source.json')
+    meta = {'xapk': os.path.basename(xapk), 'size': os.path.getsize(xapk)}
+    if os.path.exists(stamp) and json.load(open(stamp)).get('xapk_meta') == meta:
+        return json.load(open(stamp))['version']
+    with zipfile.ZipFile(xapk) as z:
+        manifest = json.loads(z.read('manifest.json')) if 'manifest.json' in z.namelist() else {}
+        names = z.namelist()
+        base = next(n for n in names if n.endswith('.apk') and not n.startswith('config.'))
+        arm = next(n for n in names if 'arm64' in n and n.endswith('.apk'))
+        for apk, inner, dest in ((base, 'assets/game.droid', droid), (arm, 'lib/arm64-v8a/libyoyo.so', lib)):
+            with z.open(apk) as f, zipfile.ZipFile(f) as a, a.open(inner) as src, open(dest, 'wb') as out:
+                shutil.copyfileobj(src, out)
+    version = manifest.get('version_name') or re.sub(r'\D+', '.', os.path.basename(xapk)).strip('.')
+    json.dump({'xapk_meta': meta, 'version': version}, open(stamp, 'w'))
+    return version
+
+
+class Extractor:
+    def __init__(self):
+        self.gm = GMData(os.path.join(WORK, 'game.droid'))
+        self.yy = YYC(os.path.join(WORK, 'libyoyo.so'))
+        os.makedirs(os.path.join(WORK, 'cache'), exist_ok=True)
+        print('mapping string constants (first run takes a few minutes)...', flush=True)
+        self.yy.build_consts(os.path.join(WORK, 'cache', 'consts.json'))
+        self.icons = {}
+        self.problems = []
+
+    # --- reading struct literals ---------------------------------------------------
+    def structs(self, parent):
+        """Struct literals of a parent function as dicts; nested ones attach as 'corrupted'."""
+        args = self.yy.parent_args(parent)
+        top, nested = {}, {}
+        for num, inside, name in self.yy.structs_of(parent, SCRIPT_FILE):
+            fields = {}
+            for key, val in self.yy.struct_fields(name):
+                if key.startswith('___struct___'):
+                    continue                                   # static method table, not data
+                if val[0] == 'arg':
+                    passed = args.get(num, [])
+                    val = passed[val[1]] if val[1] < len(passed) else ('unknown', f'arg{val[1]}')
+                fields[key] = val
+            if inside:
+                nested.setdefault(inside, []).append(fields)
+            else:
+                top[num] = fields
+        for num, subs in nested.items():
+            if len(subs) != 1 or 'corrupted' not in top[num]:
+                self.problems.append(f'{parent} struct {num}: unexpected nested structs')
+                continue
+            top[num]['corrupted'] = ('struct', subs[0])
+        return [top[k] for k in sorted(top)]
+
+    def plain(self, fields, where):
+        """Field dict -> JSON-ready values; records anything unresolved."""
+        out = {}
+        for k, v in fields.items():
+            if v[0] == 'num':
+                out[k] = int(v[1]) if float(v[1]).is_integer() else round(v[1], 10)
+            elif v[0] == 'str':
+                out[k] = v[1]
+            elif v[0] == 'ref':
+                out[k] = {'sprite': v[2]} if v[1] == SPRITE else {'asset': v[1], 'index': v[2]}
+            elif v[0] == 'array':
+                out[k] = [int(x) if float(x).is_integer() else x for x in v[1]]
+            elif v[0] == 'struct':
+                out[k] = self.plain(v[1], f'{where}.{k}')
+            else:
+                out[k] = None
+                self.problems.append(f'{where}.{k} unresolved ({v[1]})')
+        return out
+
+    def first_sprite_ref(self, func):
+        """The first sprite reference a function loads as an immediate (its default sprite)."""
+        regs = {}
+        for i in self.yy.disasm(self.yy.find(rf'gml_Script_{func}P9C')[0]):
+            ops = i.operands
+            if i.mnemonic in ('mov', 'movz') and len(ops) == 2 and ops[1].type == ARM64_OP_IMM:
+                regs[ops[0].reg] = ops[1].imm
+            elif i.mnemonic == 'movk' and ops[0].reg in regs:
+                sh = ops[1].shift.value if ops[1].shift.type else 0
+                regs[ops[0].reg] = (regs[ops[0].reg] & ~(0xffff << sh)) | (ops[1].imm << sh)
+                v = regs[ops[0].reg]
+                if v >> 48 == 0x100 and (v >> 32) & 0xffff == SPRITE:
+                    return v & 0xffffffff
+        raise RuntimeError(f'no sprite reference in {func}')
+
+    # --- icons ----------------------------------------------------------------------
+    def icon(self, sprite, frame):
+        key = f's{sprite}_{frame}'
+        if key not in self.icons:
+            self.icons[key] = (sprite, frame)
+        return f'img/icons/{key}.png'
+
+    def write_icons(self, out_dir):
+        if os.path.isdir(out_dir):
+            shutil.rmtree(out_dir)
+        os.makedirs(out_dir)
+        cache = os.path.join(WORK, 'cache')
+        for key, (sprite, frame) in sorted(self.icons.items()):
+            self.gm.sprite_frame(sprite, frame, cache).save(os.path.join(out_dir, f'{key}.png'))
+
+    # --- the event ------------------------------------------------------------------
+    def run(self, version):
+        sprites = self.gm.sprites()
+        upgrade_sheet = self.first_sprite_ref('event_get_icon_sprite')       # default upgrade icons
+        currency_sheet = self.first_sprite_ref('event_currency_get_sprite')  # ores, bars, flakes
+
+        resources = []
+        for idx, r in enumerate(self.structs('resources_get_types')):
+            p = self.plain(r, f'resource[{idx}]')
+            p['index'] = idx
+            if p.get('barSprite'):
+                p['barIcon'] = self.icon(p['barSprite']['sprite'], p['barFrame'])
+            if p.get('oreSprite'):
+                p['oreIcon'] = self.icon(p['oreSprite']['sprite'], p['oreFrame'])
+            resources.append(p)
+
+        flakes = {}
+        for f in self.structs('snowfall_get_flake_types'):
+            p = self.plain(f, 'flake')
+            p['icon'] = self.icon(currency_sheet, p['frame'])
+            flakes[p['id']] = p
+
+        def upgrade_icon(p):
+            spr = p['iconSprite']['sprite'] if isinstance(p.get('iconSprite'), dict) else upgrade_sheet
+            return self.icon(spr, p.get('iconFrame') or 0)
+
+        # Upgrades shop: grouped by the resource bar they cost (barType = resource index)
+        upgrades, order = {}, []
+        for u in self.structs('upgrades_get_types'):
+            p = self.plain(u, f"upgrades.{u.get('id', ('', '?'))[1]}")
+            p['icon'] = upgrade_icon(p)
+            if p['barType'] not in upgrades:
+                order.append(p['barType'])
+            upgrades.setdefault(p['barType'], []).append(p)
+        upgrade_groups = [{
+            'title': resources[b]['barName'],
+            'icon': resources[b].get('barIcon'),
+            'resource': b,
+            'corruptedOnly': bool(resources[b].get('corruptedOnly')),
+            'upgrades': upgrades[b],
+        } for b in order]
+
+        # Snowfall shop: grouped by category, in the game's layout order
+        snow = [self.plain(u, f"snowfall.{u.get('id', ('', '?'))[1]}") for u in self.structs('snowfall_get_upgrade_types')]
+        for p in snow:
+            p['icon'] = upgrade_icon(p) if p.get('kind') == 'stat' else flakes[p['flakeType']]['icon']
+        # only the category headers; the other layout structs are runtime rows (index, y)
+        categories = [self.plain(s, 'snowfall_layout') for s in self.structs('snowfall_get_upgrade_layout')
+                      if 'category' in s]
+        snow_groups = [{
+            'title': c['title'],
+            'category': c['category'],
+            'upgrades': [p for p in snow if p['category'] == c['category']],
+        } for c in categories]
+
+        missing = [p['id'] for p in snow if p['category'] not in {c['category'] for c in categories}]
+        if missing:
+            self.problems.append(f'snowfall upgrades outside any layout category: {missing}')
+        needed = ('id', 'name', 'maxLevel', 'icon')
+        for g in upgrade_groups + snow_groups:
+            for p in g['upgrades']:
+                for k in needed:
+                    if p.get(k) in (None, ''):
+                        self.problems.append(f"{p.get('id')}: missing {k}")
+
+        return {
+            'game': {'name': 'Idle Obelisk Miner', 'version': version},
+            'extracted': datetime.date.today().isoformat(),
+            'event': {'theme': 'Christmas' if 'christmas' in sprites[currency_sheet]['name'].lower() else None},
+            'resources': resources,
+            'flakes': list(flakes.values()),
+            'shops': [
+                {'id': 'upgrades', 'title': 'Upgrades', 'groups': upgrade_groups},
+                {'id': 'snowfall', 'title': 'Snowfall', 'groups': snow_groups},
+            ],
+        }
+
+
+def main():
+    xapk = sys.argv[1] if len(sys.argv) > 1 else max(
+        (os.path.join(ROOT, f) for f in os.listdir(ROOT) if f.endswith('.xapk')), key=os.path.getmtime)
+    version = unpack(xapk)
+    ex = Extractor()
+    data = ex.run(version)
+    if ex.problems:
+        print('NOT WRITTEN, unresolved values:', *ex.problems, sep='\n  ')
+        sys.exit(1)
+    os.makedirs(os.path.join(ROOT, 'web', 'data'), exist_ok=True)
+    with open(os.path.join(ROOT, 'web', 'data', 'event.json'), 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+    ex.write_icons(os.path.join(ROOT, 'web', 'img', 'icons'))
+    n = sum(len(g['upgrades']) for s in data['shops'] for g in s['groups'])
+    print(f"wrote web/data/event.json: {n} upgrades, {len(ex.icons)} icons (game {version})")
+
+
+if __name__ == '__main__':
+    main()
