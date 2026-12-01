@@ -1109,6 +1109,8 @@ mod tests {
                  ("attackDelay", -0.37), ("enemyAttackDelay", 0.1), ("enemyAttack", -3.0), ("enemyArmor", -2.0)],
             // weak hits, lots of health: long fights that reach enrage and the wave timeout
             vec![("attack", 3.0), ("hpMax", 3000.0), ("hpRegen", 25.0), ("armor", 20.0)],
+            // 1 damage per hit against a player nothing can kill: every run ends in a timeout
+            vec![("attack", -7.0), ("armor", 1.0e6), ("hpRegen", 1.0e6)],
         ];
         let mut ends = BTreeMap::new();
         for (n, s) in setups.iter().enumerate() {
