@@ -227,13 +227,16 @@ function tree(shop) {
     grid.append(node);
   }
   const keys = shop.nodes.map((n) => `${shop.id}.${n.id}`);
+  const finder = treePicker(shop);
   return el('div', {},
     el('div', { class: 'group-head' },
       el('h2', {}, 'Skill tree'),
       el('span', { class: 'muted small' }, 'Levels count once the best parent has the required levels; forks allow one pick.'),
       el('span', { class: 'spacer' }),
+      el('button', { type: 'button', class: 'primary', onclick: () => openTreePicker() }, 'Find best next level'),
       el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
       el('button', { type: 'button', onclick: () => setMany(keys, 0) }, 'Clear')),
+    finder,
     el('div', { class: 'tree-scroll' }, grid));
 }
 
@@ -282,8 +285,11 @@ function boonsBlock(boons) {
 function pickerBanner() {
   return el('div', { class: 'picker-banner' },
     el('div', {},
-      el('strong', {}, 'Boss offering boons?'),
-      el('span', { class: 'muted small' }, ' Pick the three on offer and simulate which one takes you furthest.')),
+      el('strong', {}, 'Which upgrade next?'),
+      el('span', { class: 'muted small' },
+        ' Simulate every skill tree level you can buy, or the three boons a boss offers, against your setup.')),
+    el('span', { class: 'spacer' }),
+    el('button', { type: 'button', class: 'primary', onclick: () => openTreePicker() }, 'Find best next level'),
     el('button', {
       type: 'button', class: 'primary',
       onclick: () => {
@@ -292,7 +298,145 @@ function pickerBanner() {
         picker.draw?.();
         panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       },
-    }, 'Open boon picker'));
+    }, 'Compare boons'));
+}
+
+// --- skill tree picker: which level to buy next ----------------------------------------
+// Every node that can take one more level right now is simulated at +1 level against the
+// current setup, on the same seeds (paired). Ranked by waves gained per 1,000 coins of cost
+// (training_get_cost: round(baseCost * costGrowth ^ level), paid in coins).
+
+const treePick = { results: null, running: false, sort: 'perCost' };
+
+function setLevel(key, value) {
+  setup.levels[key] = value;
+  changed();
+  save();
+  refresh();
+}
+
+function openTreePicker() {
+  const panel = document.querySelector('.tree-picker');
+  panel.hidden = false;
+  treePick.draw?.();
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const nodeCost = (u, lv) => round(u.baseCost * u.costGrowth ** lv);
+const round = (x) => Math.floor(x + 0.5);
+
+// Nodes that can take one more level now.
+function treeCandidates(shop) {
+  return shop.nodes.map((n) => `${shop.id}.${n.id}`)
+    .filter((key) => !lockReason(key) && level(key) < maxOf(key));
+}
+
+function treePicker(shop) {
+  const runs = el('input', { type: 'number', min: 100, step: 1000, value: 10000, max: 1000000, class: 'runs', 'aria-label': 'Runs per node' });
+  const go = el('button', { type: 'button', class: 'primary' }, 'Simulate');
+  const status = el('span', { class: 'muted small' });
+  const bar = el('progress', { max: 1, value: 0, hidden: true });
+  const table = el('div', { class: 'tree-results' });
+  const panel = el('div', { class: 'picker tree-picker', hidden: true },
+    el('p', { class: 'muted small' },
+      'Simulates one more level of every node you can level now, each against your current setup on the same runs. '
+      + 'Best value first: waves gained per 1,000 coins the level costs.'),
+    el('div', { class: 'picker-run' },
+      el('label', { class: 'small' }, 'Runs per node ', runs),
+      go, bar, status),
+    table);
+
+  const draw = () => {
+    go.disabled = treePick.running || !simModule;
+    const r = treePick.results;
+    if (!r) {
+      table.replaceChildren();
+      return;
+    }
+    const stale = r.key !== setupKey();
+    const rows = [...r.rows].sort((a, b) => (treePick.sort === 'perCost' ? b.perCost - a.perCost : b.wave - a.wave));
+    const sign = (x, d) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}`;
+    const head = (label, sortKey) => el('th', {},
+      sortKey ? el('button', {
+        type: 'button', class: `link${treePick.sort === sortKey ? ' on' : ''}`,
+        onclick: () => { treePick.sort = sortKey; draw(); },
+      }, label) : label);
+    table.replaceChildren(
+      stale ? el('p', { class: 'small muted' }, 'Your setup changed since; simulate again for current numbers.') : null,
+      el('table', { class: 'waves tree-table' },
+        el('thead', {}, el('tr', {},
+          head('Node'), head('Level'), head('Cost'), head('Waves', 'wave'), head('Coins'), head('Waves per 1k coins', 'perCost'), head(''))),
+        el('tbody', {}, ...rows.map((x, i) => {
+          const it = items.get(x.key);
+          const clear = Math.abs(x.wave) > x.ci;
+          const digits = x.ci < 0.1 ? 2 : 1;
+          return el('tr', { class: clear ? (x.wave > 0 ? 'up' : 'down') : 'flat' },
+            el('td', {}, el('span', { class: 'node-name' },
+              el('img', { src: it.u.icon, alt: '', class: 'px', width: 20, height: 20 }),
+              `${i === 0 && !stale ? '★ ' : ''}${it.u.name}`),
+              el('span', { class: 'muted small' }, ` ${it.u.effectText.join(', ')}`)),
+            el('td', {}, `${x.from} → ${x.from + 1}`),
+            el('td', {}, fmtNum(x.cost)),
+            el('td', { class: 'num' }, `${sign(x.wave, digits)} ± ${x.ci.toFixed(digits)}`,
+              clear ? null : el('span', { class: 'muted small' }, ' (unclear)')),
+            el('td', { class: 'num' }, `${sign(x.coins * 100, 1)}%`),
+            el('td', { class: 'num' }, x.cost > 0 ? sign(x.perCost, 3) : '—'),
+            el('td', {}, el('button', {
+              type: 'button', disabled: stale || level(x.key) !== x.from,
+              title: 'Take this level in your setup',
+              onclick: () => setLevel(x.key, x.from + 1),
+            }, '+1')));
+        }))));
+  };
+  treePick.draw = draw;
+
+  go.addEventListener('click', async () => {
+    const n = Math.max(100, Math.round(Number(runs.value) || 10000));
+    const keys = treeCandidates(shop);
+    if (!keys.length) {
+      status.textContent = 'No node can take another level right now.';
+      return;
+    }
+    treePick.running = true;
+    draw();
+    bar.hidden = false;
+    bar.value = 0;
+    try {
+      if (!pool) {
+        status.textContent = 'Starting workers…';
+        pool = await createPool(data.combat, simModule);
+      }
+      const builds = [build(), ...keys.map((key) => withLevel(key, level(key) + 1, build))];
+      const fights = (n * builds.length).toLocaleString('en-US');
+      const threads = `${pool.threads} ${pool.threads === 1 ? 'thread' : 'threads'}`;
+      status.textContent = `Running ${fights} fights on ${threads}…`;
+      const t0 = performance.now();
+      const seed0 = Math.floor(Math.random() * 2 ** 31);
+      const out = await pool.run(builds, n, corrupted, seed0, (done, total) => { bar.value = done / total; });
+      const secs = (performance.now() - t0) / 1000;
+      const base = out[0];
+      treePick.results = {
+        key: setupKey(),
+        rows: keys.map((key, k) => {
+          const u = effective(items.get(key).u);
+          const from = level(key);
+          const c = compare(base, out[k + 1]);
+          const cost = nodeCost(u, from);
+          return { key, from, cost, ...c, perCost: cost > 0 ? (c.wave / cost) * 1000 : 0 };
+        }),
+      };
+      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}. `
+        + `Your setup now: average wave ${mean(base, 0).toFixed(1)}.`;
+    } catch (err) {
+      status.textContent = `Error: ${err.message ?? err}`;
+    } finally {
+      treePick.running = false;
+      bar.hidden = true;
+      draw();
+    }
+  });
+  draw();
+  return panel;
 }
 
 // --- boon picker: compare the three boons a boss offers ----------------------------------
@@ -500,6 +644,7 @@ function drawLinks() {
 // Redraw values, max levels and lock states.
 function refresh() {
   picker.draw?.();
+  treePick.draw?.();
   changed();
   $('#corrupted').checked = corrupted;
   $('#catch-all').checked = catchAll;
@@ -724,6 +869,7 @@ async function initSim() {
     await sim.default();
     simModule = sim;
     picker.draw?.();
+    treePick.draw?.();
     status.textContent = `Simulator v${sim.version()} loaded. It runs on your PC, in your browser: one fight from wave 1 until your character dies.`;
     run.disabled = false;
     run.addEventListener('click', () => {

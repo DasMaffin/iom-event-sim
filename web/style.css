@@ -209,3 +209,14 @@ button.primary:hover { filter: brightness(1.1); }
 .picker-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .picker-banner strong { font-size: 16px; }
 .picker { scroll-margin-top: 90px; }
+.picker-banner .spacer { flex: 1; }
+.tree-picker { margin-bottom: 14px; }
+.tree-results { overflow-x: auto; margin-top: 10px; }
+.tree-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tree-table tr.up td.num:nth-child(4) { color: #5ee38c; }
+.tree-table tr.down td.num:nth-child(4) { color: #ff8a8a; }
+.tree-table .node-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.tree-table td:first-child { min-width: 220px; }
+.tree-table button { padding: 1px 8px; }
+button.link { background: none; border: none; padding: 0; color: var(--muted); font-weight: 600; text-decoration: underline dotted; }
+button.link.on { color: var(--accent); }
