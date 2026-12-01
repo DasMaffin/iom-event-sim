@@ -150,7 +150,10 @@ function render() {
 
     const panel = el('section', { class: 'shop', id: `shop-${shop.id}`, role: 'tabpanel', 'aria-labelledby': `tab-${shop.id}`, hidden: i !== 0 });
     if (shop.type === 'tree') panel.append(tree(shop));
-    if (shop.boons) panel.append(boonsBlock(shop.boons));
+    if (shop.boons) {
+      panel.prepend(pickerBanner());
+      panel.append(boonsBlock(shop.boons));
+    }
     else for (const group of shop.groups) panel.append(groupBlock(shop, group));
     shops.append(panel);
   });
@@ -268,11 +271,28 @@ function boonsBlock(boons) {
       el('h2', {}, 'Boons'),
       el('span', { class: 'muted small' }, 'How many times you picked each boon.'),
       el('span', { class: 'spacer' }),
-      el('button', { type: 'button', onclick: () => { pickerPanel.hidden = !pickerPanel.hidden; } }, 'Open boon picker'),
+      el('button', { type: 'button', class: 'primary', onclick: () => { pickerPanel.hidden = !pickerPanel.hidden; } }, 'Open boon picker'),
       el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
       el('button', { type: 'button', onclick: () => setMany([...keys, 'boons.overflow'], 0) }, 'Clear')),
     pickerPanel,
     grid);
+}
+
+// Top of the Training tab: the picker lives below the tree, so this opens it and goes there.
+function pickerBanner() {
+  return el('div', { class: 'picker-banner' },
+    el('div', {},
+      el('strong', {}, 'Boss offering boons?'),
+      el('span', { class: 'muted small' }, ' Pick the three on offer and simulate which one takes you furthest.')),
+    el('button', {
+      type: 'button', class: 'primary',
+      onclick: () => {
+        const panel = document.querySelector('.picker');
+        panel.hidden = false;
+        picker.draw?.();
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+    }, 'Open boon picker'));
 }
 
 // --- boon picker: compare the three boons a boss offers ----------------------------------

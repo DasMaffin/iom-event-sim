@@ -204,3 +204,8 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-b
 .boon-option > img { grid-row: span 3; align-self: center; }
 .boon-option .name { font-weight: 600; display: flex; gap: 6px; align-items: baseline; }
 .boon-option .rarity { color: var(--rarity-text); font-size: 11px; border: 1px solid var(--rarity); border-radius: 999px; padding: 0 7px; font-weight: 600; }
+button.primary { background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 700; }
+button.primary:hover { filter: brightness(1.1); }
+.picker-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.picker-banner strong { font-size: 16px; }
+.picker { scroll-margin-top: 90px; }
