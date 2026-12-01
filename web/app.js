@@ -308,13 +308,6 @@ function pickerBanner() {
 
 const treePick = { results: null, running: false, sort: 'perCost' };
 
-function setLevel(key, value) {
-  setup.levels[key] = value;
-  changed();
-  save();
-  refresh();
-}
-
 function openTreePicker() {
   const panel = document.querySelector('.tree-picker');
   panel.hidden = false;
