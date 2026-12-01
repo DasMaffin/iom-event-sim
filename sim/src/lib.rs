@@ -802,6 +802,13 @@ impl Snowfall {
         self.throws.pop_front();
     }
 
+    /// Puts back throws taken too early (oldest last), so the next wave gets them.
+    fn give_back(&mut self, newest_first: impl Iterator<Item = u64>) {
+        for t in newest_first {
+            self.throws.push_front(t);
+        }
+    }
+
     /// _snowfall_spawn: the flake starts above the area (radius plus the blizzard offset) and
     /// falls at its own speed. Its catch point is a random height between catchPointMin and
     /// catchPointMax of the area.
@@ -1097,8 +1104,8 @@ fn time_out(w: &mut Wave, regen: &mut Regen, tables: &mut Tables) -> u32 {
     timeout
 }
 
-/// Snowball hits waiting to land: (wave tick, enemy).
-struct Hits(Vec<(u32, usize)>);
+/// Snowball hits waiting to land: (wave tick, enemy), and the throws taken (run ticks).
+struct Hits(Vec<(u32, usize)>, Vec<u64>);
 
 impl Hits {
     fn earliest(&self) -> Option<u32> {
@@ -1119,6 +1126,7 @@ impl Hits {
                     self.0.push((i + tables.reach[u.path_index as usize] - 1, e));
                 }
             }
+            self.1.push(throw);
             snow.take_throw();
         }
     }
@@ -1160,7 +1168,7 @@ fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, snow: &mut Snowfall
     let mut regen = Regen::new(tables, &w.player, 0);
     // enemies regen only below full health, so each one's regen can start at tick 0
     let mut eregen: Vec<Regen> = w.enemies.iter().map(|e| Regen::new(tables, e, 0)).collect();
-    let mut hits = Hits(Vec::new());
+    let mut hits = Hits(Vec::new(), Vec::new());
     // the player walks from cell `from`; the walk's first tick is walk_k + 1
     let mut walk_k = 0u32;
     let mut from = w.player.path_index;
@@ -1192,6 +1200,10 @@ fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, snow: &mut Snowfall
                 return time_out(w, &mut regen, tables);
             }
             regen.advance(tables, &mut w.player, end);
+            // throws looked ahead for (up to the next attack) that come after the wave ended
+            // belong to the next wave
+            let last = base + end as u64;
+            snow.give_back(hits.1.iter().rev().copied().take_while(|&g| g > last));
             return end;
         };
         // fight: both attack timers start at 0 on arrival, the enemy's turn comes first
