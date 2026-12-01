@@ -1,6 +1,8 @@
 // Player setup page: one level input per event upgrade, saved in localStorage.
 // The Rust simulator (pkg/, built by CI with wasm-pack) runs in the browser.
 
+import { createPool, STATS } from './pool.js';
+
 const STORE_KEY = 'iom-event-sim:setup';
 const $ = (sel) => document.querySelector(sel);
 
@@ -9,6 +11,8 @@ let setup = load();
 let corrupted = false;            // page state only: every visit starts with Corrupted off
 const items = new Map();          // key -> { kind: 'card'|'node', u, group, shop, el, input, of, ... }
 let memo = new Map();             // key -> effective level, cleared on every change
+let simModule = null;             // the WASM simulator once loaded
+let pool = null;                  // workers for many runs, started on first use
 
 function load() {
   try {
@@ -257,14 +261,188 @@ function boonsBlock(boons) {
   items.set('boons.overflow', { kind: 'overflow', u: over, boons, el: overflow, input, of });
   grid.append(overflow);
   const keys = boons.list.map((b) => `boons.${b.id}`);
+  const pickerPanel = boonPicker(boons);
   return el('div', { class: 'group' },
     el('div', { class: 'group-head' },
       el('h2', {}, 'Boons'),
       el('span', { class: 'muted small' }, 'How many times you picked each boon.'),
       el('span', { class: 'spacer' }),
+      el('button', { type: 'button', onclick: () => { pickerPanel.hidden = !pickerPanel.hidden; } }, 'Open boon picker'),
       el('button', { type: 'button', onclick: () => setMany(keys, 'max') }, 'Max'),
       el('button', { type: 'button', onclick: () => setMany([...keys, 'boons.overflow'], 0) }, 'Clear')),
+    pickerPanel,
     grid);
+}
+
+// --- boon picker: compare the three boons a boss offers ----------------------------------
+// Each candidate is your setup with that boon one pick higher. Every build runs the same
+// seeds, so the change is measured run by run against the same luck (paired), which needs
+// far fewer runs than comparing averages of independent runs.
+
+const picker = { slots: [null, null, null], results: null, running: false };
+const setupKey = () => JSON.stringify([setup.levels, corrupted]);
+
+function boonPicker(boons) {
+  const slots = el('div', { class: 'grid picker-slots' });
+  const runs = el('input', { type: 'number', min: 100, step: 100, value: 1000, class: 'runs', 'aria-label': 'Runs per build' });
+  const go = el('button', { type: 'button' }, 'Simulate');
+  const status = el('span', { class: 'muted small' });
+  const bar = el('progress', { max: 1, value: 0, hidden: true });
+  const panel = el('div', { class: 'picker', hidden: true },
+    el('p', { class: 'muted small' }, 'Pick the three boons on offer. Each is compared to your current setup with that boon one level higher.'),
+    slots,
+    el('div', { class: 'picker-run' },
+      el('label', { class: 'small' }, 'Runs per build ', runs),
+      go, bar, status));
+
+  const draw = () => {
+    const stale = picker.results && picker.results.key !== setupKey();
+    slots.replaceChildren(...picker.slots.map((key, i) => slotCard(boons, key, i, stale, draw)));
+    go.disabled = picker.running || !picker.slots.some(Boolean) || !simModule;
+    if (!simModule && !picker.running) status.textContent = 'The simulator is still loading.';
+    else if (status.textContent === 'The simulator is still loading.') status.textContent = '';
+  };
+  picker.draw = draw;
+
+  go.addEventListener('click', async () => {
+    const n = Math.max(100, Math.round(Number(runs.value) || 1000));
+    const chosen = picker.slots.map((key, i) => [key, i]).filter(([key]) => key);
+    picker.running = true;
+    draw();
+    bar.hidden = false;
+    bar.value = 0;
+    try {
+      if (!pool) {
+        status.textContent = 'Starting workers…';
+        pool = await createPool(data.combat, simModule);
+      }
+      const builds = [bonuses(), ...chosen.map(([key]) => withLevel(key, level(key) + 1, bonuses))];
+      const fights = (n * builds.length).toLocaleString('en-US');
+      const threads = `${pool.threads} ${pool.threads === 1 ? 'thread' : 'threads'}`;
+      status.textContent = `Running ${fights} fights on ${threads}…`;
+      const t0 = performance.now();
+      const seed0 = Math.floor(Math.random() * 2 ** 31);
+      const out = await pool.run(builds, n, corrupted, seed0, (done, total) => { bar.value = done / total; });
+      const secs = (performance.now() - t0) / 1000;
+      const base = out[0];
+      picker.results = { key: setupKey(), n, baseWave: mean(base, 0), byKey: {} };
+      chosen.forEach(([key], k) => { picker.results.byKey[key] = compare(base, out[k + 1]); });
+      status.textContent = `${fights} fights in ${secs.toFixed(1)} s on ${threads}. `
+        + `Your setup now: average wave ${picker.results.baseWave.toFixed(1)}.`;
+    } catch (err) {
+      status.textContent = `Error: ${err.message ?? err}`;
+    } finally {
+      picker.running = false;
+      bar.hidden = true;
+      draw();
+    }
+  });
+  draw();
+  return panel;
+}
+
+// The bonuses as they would be with one item at another level (nothing is saved).
+function withLevel(key, value, fn) {
+  const had = Object.prototype.hasOwnProperty.call(setup.levels, key);
+  const prev = setup.levels[key];
+  setup.levels[key] = value;
+  changed();
+  try {
+    return fn();
+  } finally {
+    if (had) setup.levels[key] = prev; else delete setup.levels[key];
+    changed();
+  }
+}
+
+const mean = (a, col) => {
+  let s = 0;
+  for (let i = col; i < a.length; i += STATS) s += a[i];
+  return s / (a.length / STATS);
+};
+
+// Change against the baseline, run by run on the same seeds.
+function compare(base, cand) {
+  const n = base.length / STATS;
+  let sum = 0;
+  let sq = 0;
+  for (let i = 0; i < n; i++) {
+    const d = cand[i * STATS] - base[i * STATS];
+    sum += d;
+    sq += d * d;
+  }
+  const m = sum / n;
+  const sd = Math.sqrt(Math.max(0, sq / n - m * m) * n / Math.max(1, n - 1));
+  const coins = mean(cand, 3) / Math.max(1e-9, mean(base, 3)) - 1;
+  return { wave: m, ci: 1.96 * sd / Math.sqrt(n), coins, avgWave: mean(cand, 0) };
+}
+
+function slotCard(boons, key, i, stale, draw) {
+  if (!key) {
+    return el('button', { type: 'button', class: 'card slot-empty', onclick: () => chooseBoon(boons, i, draw) },
+      el('span', {}, `Boon ${i + 1}`), el('span', { class: 'muted small' }, 'Click to choose'));
+  }
+  const b = items.get(key).u;
+  const r = boons.rarities[b.rarity];
+  const lv = level(key);
+  const res = picker.results?.byKey[key];
+  const sign = (x, digits) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(digits)}`;
+  let result = null;
+  if (res) {
+    const clear = Math.abs(res.wave) > res.ci;
+    result = el('div', { class: `slot-result ${clear ? (res.wave > 0 ? 'up' : 'down') : 'flat'}` },
+      el('span', { class: 'big' }, `${sign(res.wave, 1)} waves`),
+      el('span', { class: 'small' }, `± ${res.ci.toFixed(1)} (95%) · average wave ${res.avgWave.toFixed(1)}`),
+      el('span', { class: 'small' }, `Coins ${sign(res.coins * 100, 1)}%`),
+      clear ? null : el('span', { class: 'small muted' }, 'No clear difference at this many runs'),
+      stale ? el('span', { class: 'small muted' }, 'Setup changed since; simulate again') : null);
+  }
+  return el('div', { class: 'card boon slot', style: `--rarity: ${r.color}; --rarity-text: ${r.textColor}` },
+    el('img', { src: b.icon, alt: '', class: 'px', width: 48, height: 48 }),
+    el('span', { class: 'title' }, b.name, el('span', { class: 'rarity' }, r.name)),
+    el('span', { class: 'effects' },
+      ...b.effectText.map((t) => el('span', {}, t)),
+      el('span', { class: 'muted small' }, `Lv ${lv} → ${lv + 1}`)),
+    el('div', { class: 'slot-actions' },
+      el('button', { type: 'button', onclick: () => chooseBoon(boons, i, draw) }, 'Change'),
+      el('button', { type: 'button', onclick: () => { picker.slots[i] = null; draw(); } }, 'Remove')),
+    result);
+}
+
+function chooseBoon(boons, slot, draw) {
+  const search = el('input', { type: 'search', placeholder: 'Search boons or effects', 'aria-label': 'Search boons' });
+  const list = el('div', { class: 'boon-list' });
+  const dlg = el('dialog', { class: 'boon-dialog', 'aria-label': 'Choose a boon' },
+    el('div', { class: 'dialog-head' }, el('h2', {}, `Boon ${slot + 1}`), search,
+      el('button', { type: 'button', onclick: () => dlg.close() }, 'Close')),
+    list);
+  const fill = () => {
+    const q = search.value.trim().toLowerCase();
+    list.replaceChildren(...boons.list
+      .filter((b) => !q || `${b.name} ${b.effectText.join(' ')} ${boons.rarities[b.rarity].name}`.toLowerCase().includes(q))
+      .map((b) => {
+        const key = `boons.${b.id}`;
+        const lv = level(key);
+        const max = maxOf(key);
+        const taken = picker.slots.some((k, j) => k === key && j !== slot);
+        const why = lv >= max ? 'Maxed' : taken ? 'Already a candidate' : null;
+        const r = boons.rarities[b.rarity];
+        return el('button', {
+          type: 'button', class: 'boon-option', disabled: !!why, style: `--rarity: ${r.color}; --rarity-text: ${r.textColor}`,
+          onclick: () => { picker.slots[slot] = key; dlg.close(); draw(); },
+        },
+          el('img', { src: b.icon, alt: '', class: 'px', width: 32, height: 32 }),
+          el('span', { class: 'name' }, b.name, el('span', { class: 'rarity' }, r.name)),
+          el('span', { class: 'small' }, b.effectText.join(', ')),
+          el('span', { class: 'small muted' }, why ?? `Lv ${lv} → ${lv + 1} of ${max}`));
+      }));
+  };
+  search.addEventListener('input', fill);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  fill();
+  dlg.showModal();
+  search.focus();
 }
 
 // Connector lines between tree nodes, lit once the child is open.
@@ -299,6 +477,7 @@ function drawLinks() {
 
 // Redraw values, max levels and lock states.
 function refresh() {
+  picker.draw?.();
   changed();
   $('#corrupted').checked = corrupted;
   for (const [key, it] of items) {
@@ -498,6 +677,8 @@ async function initSim() {
   try {
     const sim = await import('./pkg/iom_sim.js');
     await sim.default();
+    simModule = sim;
+    picker.draw?.();
     status.textContent = `Simulator v${sim.version()} loaded. It runs on your PC, in your browser: one fight from wave 1 until your character dies.`;
     run.disabled = false;
     run.addEventListener('click', () => {

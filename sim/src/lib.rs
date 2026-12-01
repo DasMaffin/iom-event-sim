@@ -103,6 +103,17 @@ pub struct Combat {
     pub enrage: Enrage,
 }
 
+pub const PLAYER: usize = usize::MAX;
+
+impl Combat {
+    pub fn unit_type(&self, kind: usize) -> &EnemyType {
+        self.enemies.get(kind).unwrap_or(&self.boss)
+    }
+    pub fn name(&self, kind: usize) -> &str {
+        if kind == PLAYER { "Player" } else { &self.unit_type(kind).unit_name }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Input {
@@ -216,7 +227,8 @@ pub fn round(x: f64) -> f64 {
 
 #[derive(Clone, Debug)]
 pub struct Unit {
-    pub name: String,
+    /// Index into Combat::enemies; enemies.len() is the boss, PLAYER the player.
+    pub kind: usize,
     pub is_boss: bool,
     pub path_index: i64,
     pub hp: f64,
@@ -241,9 +253,9 @@ pub struct Unit {
 }
 
 impl Unit {
-    fn blank(name: &str, path_index: i64) -> Unit {
+    fn blank(kind: usize, path_index: i64) -> Unit {
         Unit {
-            name: name.to_string(),
+            kind,
             is_boss: false,
             path_index,
             hp: 100.0,
@@ -303,7 +315,7 @@ fn bonus(b: &BTreeMap<String, f64>, key: &str) -> f64 {
 /// battlefield_set_player_stats
 pub fn player_unit(c: &Combat, b: &BTreeMap<String, f64>) -> Unit {
     let p = &c.player;
-    let mut u = Unit::blank("Player", 0);
+    let mut u = Unit::blank(PLAYER, 0);
     u.hp_max = round((p.hp_max + bonus(b, "hpMax")) * (1.0 + bonus(b, "hpMaxMult") / 100.0));
     u.attack = round((p.attack + bonus(b, "attack")) * (1.0 + bonus(b, "attackMult") / 100.0));
     u.armor = p.armor + bonus(b, "armor");
@@ -329,10 +341,11 @@ pub fn gold_mult(b: &BTreeMap<String, f64>) -> f64 {
 }
 
 /// battlefield_get_enemy_stats, then battlefield_set_enemy_debuffs.
-pub fn enemy_unit(c: &Combat, t: &EnemyType, wave: u32, corrupted: bool, b: &BTreeMap<String, f64>, path_index: i64) -> Unit {
+pub fn enemy_unit(c: &Combat, kind: usize, wave: u32, corrupted: bool, b: &BTreeMap<String, f64>, path_index: i64) -> Unit {
     let s = if corrupted { &c.wave_scaling.corrupted } else { &c.wave_scaling.normal };
     let w = wave as f64 - 1.0;
-    let mut u = Unit::blank(&t.unit_name, path_index);
+    let t = c.unit_type(kind);
+    let mut u = Unit::blank(kind, path_index);
     u.hp_max = 1f64.max(round((s.hp_base + w * s.hp_per_wave) * t.hp_mult));
     u.hp = u.hp_max;
     let attack = 1f64.max(round((s.attack_base + w * s.attack_per_wave) * t.atk_mult));
@@ -387,7 +400,7 @@ pub struct Wave {
     pub fight_timer: f64,
     pub dead: bool,
     pub timed_out: bool,
-    pub killed_by: Option<String>,
+    pub killed_by: Option<usize>,
     pub kills: u32,
     pub bosses: u32,
     pub gold_mult: f64,
@@ -422,19 +435,19 @@ pub fn populate(c: &Combat, b: &BTreeMap<String, f64>, wave: u32, corrupted: boo
         prev = pos;
         let r = rng.random(total);
         let mut acc = 0.0;
-        let mut t = &c.enemies[c.enemies.len() - 1];
-        for e in &c.enemies {
+        let mut kind = c.enemies.len() - 1;
+        for (ix, e) in c.enemies.iter().enumerate() {
             acc += e.weight;
             if r < acc {
-                t = e;
+                kind = ix;
                 break;
             }
         }
         let is_boss = boss_wave && i == count - 1;
         if is_boss {
-            t = &c.boss;
+            kind = c.enemies.len();
         }
-        let mut u = enemy_unit(c, t, wave, corrupted, b, pos);
+        let mut u = enemy_unit(c, kind, wave, corrupted, b, pos);
         u.is_boss = is_boss;
         enemies.push(u);
     }
@@ -556,7 +569,7 @@ impl Wave {
                 }
                 if died {
                     self.dead = true;
-                    self.killed_by = Some(e.name.clone());
+                    self.killed_by = Some(e.kind);
                     return;
                 }
             }
@@ -843,7 +856,7 @@ fn play_wave_events(w: &mut Wave, c: &Combat, rng: &mut Rng, tables: &mut Tables
                 }
                 if died {
                     w.dead = true;
-                    w.killed_by = Some(e.name.clone());
+                    w.killed_by = Some(e.kind);
                     return t;
                 }
             }
@@ -898,18 +911,19 @@ fn play_wave_ticks(w: &mut Wave, c: &Combat, rng: &mut Rng) -> u32 {
 
 pub fn run(input: &Input) -> Report {
     let mut tables = Tables::new(&input.combat);
-    run_with(input, |w, c, rng| play_wave_events(w, c, rng, &mut tables))
+    run_core(&input.combat, &input.bonuses, input.corrupted, input.seed, input.max_waves, true,
+             |w, c, rng| play_wave_events(w, c, rng, &mut tables))
 }
 
 /// The same run, tick by tick (slow; for checking the fast path).
 pub fn run_ticks(input: &Input) -> Report {
-    run_with(input, play_wave_ticks)
+    run_core(&input.combat, &input.bonuses, input.corrupted, input.seed, input.max_waves, true, play_wave_ticks)
 }
 
-fn run_with(input: &Input, mut play: impl FnMut(&mut Wave, &Combat, &mut Rng) -> u32) -> Report {
-    let c = &input.combat;
-    let b = &input.bonuses;
-    let mut rng = Rng::new(input.seed);
+/// One run. Without `log` the per-wave list stays empty (nothing allocated per wave).
+fn run_core(c: &Combat, b: &BTreeMap<String, f64>, corrupted: bool, seed: u64, max_waves: u32, log: bool,
+            mut play: impl FnMut(&mut Wave, &Combat, &mut Rng) -> u32) -> Report {
+    let mut rng = Rng::new(seed);
     let dt = c.tick_seconds;
     let mut carry: Option<(f64, f64)> = None;
     let mut total_ticks = 0u64;
@@ -917,32 +931,34 @@ fn run_with(input: &Input, mut play: impl FnMut(&mut Wave, &Combat, &mut Rng) ->
     let mut logs = Vec::new();
     let mut wave = 1u32;
     loop {
-        let mut w = populate(c, b, wave, input.corrupted, carry, &mut rng);
+        let mut w = populate(c, b, wave, corrupted, carry, &mut rng);
         let hp_start = w.player.hp;
-        let names = w.enemies.iter().map(|e| e.name.clone()).collect();
+        let names: Vec<String> = if log { w.enemies.iter().map(|e| c.name(e.kind).to_string()).collect() } else { Vec::new() };
         let ticks = play(&mut w, c, &mut rng);
         total_ticks += ticks as u64;
         kills += w.kills;
         bosses += w.bosses;
         taken += w.hits_taken;
         dodged += w.hits_dodged;
-        logs.push(WaveLog {
-            wave,
-            seconds: ticks as f64 * dt,
-            hp_start,
-            hp_end: w.player.hp,
-            path_cells: w.cells,
-            enemies: names,
-            gold: w.player.gold_value,
-        });
-        let capped = !w.dead && wave >= input.max_waves;
+        if log {
+            logs.push(WaveLog {
+                wave,
+                seconds: ticks as f64 * dt,
+                hp_start,
+                hp_end: w.player.hp,
+                path_cells: w.cells,
+                enemies: names,
+                gold: w.player.gold_value,
+            });
+        }
+        let capped = !w.dead && wave >= max_waves;
         if w.dead || capped {
             return Report {
-                seed: input.seed,
+                seed,
                 wave,
                 waves_cleared: if w.dead { wave - 1 } else { wave },
                 end: (if w.timed_out { "timedOut" } else if w.dead { "killed" } else { "waveCap" }).to_string(),
-                killed_by: w.killed_by.clone(),
+                killed_by: w.killed_by.map(|k| c.name(k).to_string()),
                 game_seconds: total_ticks as f64 * dt,
                 kills,
                 bosses,
@@ -971,6 +987,44 @@ pub fn simulate(input_json: &str) -> Result<String, JsError> {
         return Err(JsError::new("combat data is missing"));
     }
     Ok(serde_json::to_string(&run(&input))?)
+}
+
+/// Many runs of many builds, for a worker: the combat data is read once and the event tables
+/// are kept between calls.
+#[wasm_bindgen]
+pub struct Sim {
+    combat: Combat,
+    tables: Tables,
+}
+
+/// Numbers per run in `Sim::run_many`'s result.
+pub const STATS_PER_RUN: usize = 5;
+
+#[wasm_bindgen]
+impl Sim {
+    #[wasm_bindgen(constructor)]
+    pub fn new(combat_json: &str) -> Result<Sim, JsError> {
+        let combat: Combat = serde_json::from_str(combat_json)?;
+        if combat.tick_seconds <= 0.0 || combat.enemies.is_empty() {
+            return Err(JsError::new("combat data is missing"));
+        }
+        let tables = Tables::new(&combat);
+        Ok(Sim { combat, tables })
+    }
+
+    /// Runs seeds seed0..seed0+count of one build. Per run, in order: wave reached, waves
+    /// cleared, kills, coins, fight seconds.
+    pub fn run_many(&mut self, bonuses_json: &str, corrupted: bool, seed0: u32, count: u32) -> Result<Vec<f64>, JsError> {
+        let b: BTreeMap<String, f64> = serde_json::from_str(bonuses_json)?;
+        let mut out = Vec::with_capacity(count as usize * STATS_PER_RUN);
+        let (c, tables) = (&self.combat, &mut self.tables);
+        for i in 0..count {
+            let r = run_core(c, &b, corrupted, seed0 as u64 + i as u64, default_max_waves(), false,
+                             |w, c, rng| play_wave_events(w, c, rng, &mut *tables));
+            out.extend([r.wave as f64, r.waves_cleared as f64, r.kills as f64, r.gold, r.game_seconds]);
+        }
+        Ok(out)
+    }
 }
 
 /// The tick-by-tick reference, for comparing speed and results from the page.
@@ -1024,7 +1078,7 @@ mod tests {
     #[test]
     fn wave_one_nutcracker() {
         let c = combat();
-        let t = c.enemies.iter().find(|e| e.unit_name == "Nutcracker").unwrap();
+        let t = c.enemies.iter().position(|e| e.unit_name == "Nutcracker").unwrap();
         let u = enemy_unit(&c, t, 1, false, &BTreeMap::new(), 3);
         // hp round(20 * 1.2) = 24, attack round(5 * 1) = 5, armor 0 + 2, gold round(3 * 1.2) = 4
         assert_eq!((u.hp_max, u.attack, u.armor, u.gold_value), (24.0, 5.0, 2.0, 4.0));
@@ -1124,5 +1178,21 @@ mod tests {
         }
         // both ways a run ends were exercised
         assert!(ends.get("killed").copied().unwrap_or(0) > 0 && ends.get("timedOut").copied().unwrap_or(0) > 0, "{ends:?}");
+    }
+
+    #[test]
+    fn batch_matches_single_runs() {
+        let c = combat();
+        let mut sim = Sim::new(&serde_json::to_string(&serde_json::from_str::<serde_json::Value>(
+            include_str!("../../web/data/event.json")).unwrap()["combat"]).unwrap()).unwrap();
+        let bonuses = r#"{"attack": 40, "hpMax": 200, "hpRegen": 2}"#;
+        let out = sim.run_many(bonuses, false, 100, 20).unwrap();
+        for k in 0..20 {
+            let mut i = input(&[("attack", 40.0), ("hpMax", 200.0), ("hpRegen", 2.0)], 100 + k);
+            i.combat = c.clone();
+            let r = run(&i);
+            let s = &out[k as usize * STATS_PER_RUN..][..STATS_PER_RUN];
+            assert_eq!(s, &[r.wave as f64, r.waves_cleared as f64, r.kills as f64, r.gold, r.game_seconds]);
+        }
     }
 }

@@ -179,3 +179,28 @@ button.primary { background: #1f4f74; border-color: var(--accent); }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; padding: 0 24px 24px; font-size: 13px; }
+
+/* boon picker */
+.picker { margin: 4px 0 14px; padding: 12px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.picker > p { margin: 0 0 10px; }
+.picker-slots { margin-bottom: 10px; }
+.slot-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px; border-style: dashed; font-size: 15px; }
+.card.slot .slot-actions { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 6px; }
+.card.slot .slot-actions button { padding: 2px 10px; }
+.slot-result { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+.slot-result .big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.slot-result.up .big { color: #5ee38c; }
+.slot-result.down .big { color: #ff8a8a; }
+.picker-run { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.picker-run .runs { width: 90px; margin-left: 4px; }
+.picker-run progress { width: 160px; }
+.boon-dialog { width: min(640px, 94vw); max-height: 85vh; padding: 0; flex-direction: column; }
+.boon-dialog[open] { display: flex; }
+.boon-dialog .dialog-head { display: flex; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+.boon-dialog .dialog-head h2 { margin: 0; white-space: nowrap; }
+.boon-dialog .dialog-head input { flex: 1; min-width: 0; }
+.boon-list { overflow: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.boon-option { display: grid; grid-template-columns: 32px 1fr; column-gap: 10px; text-align: left; border-left: 4px solid var(--rarity, var(--line)); padding: 6px 10px; }
+.boon-option > img { grid-row: span 3; align-self: center; }
+.boon-option .name { font-weight: 600; display: flex; gap: 6px; align-items: baseline; }
+.boon-option .rarity { color: var(--rarity-text); font-size: 11px; border: 1px solid var(--rarity); border-radius: 999px; padding: 0 7px; font-weight: 600; }
