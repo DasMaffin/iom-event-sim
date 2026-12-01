@@ -340,10 +340,85 @@ function selectTab(id) {
 }
 
 // What the simulator receives: only levels that count in the current mode.
+// Stat bonuses summed the way event_get_bonuses does: Refinery and Snowflakes stat upgrades
+// add amountPerLevel per level (Corrupted values when Corrupted is on), Event Buddies the
+// same, Training nodes and boons their effects per level/pick, extra boons the overflow
+// effects per boon. Locked items count 0 (level() already caps them).
+function bonuses() {
+  const b = {};
+  const add = (stat, v) => { if (stat && v) b[stat] = (b[stat] ?? 0) + v; };
+  for (const [key, it] of items) {
+    const n = level(key);
+    if (!n) continue;
+    const u = effective(it.u);
+    if (it.kind === 'card') {
+      if (it.shop.id === 'snowfall' && it.group.kind !== 'pets' && u.kind !== 'stat') continue;
+      add(u.effect, u.amountPerLevel * n);
+    } else if (it.kind === 'node' || it.kind === 'boon') {
+      for (const e of u.effects) add(e.stat, e.amount * n);
+    } else if (it.kind === 'overflow') {
+      for (const e of it.boons.overflow.effects) add(e.stat, e.amount * n);
+    }
+  }
+  return b;
+}
+
 function simInput() {
-  const upgrades = {};
-  for (const [key] of items) if (level(key) > 0) upgrades[key] = level(key);
-  return { corrupted, upgrades };
+  return {
+    combat: data.combat,
+    bonuses: bonuses(),
+    corrupted,
+    seed: Math.floor(Math.random() * 2 ** 32),
+  };
+}
+
+const fmtTime = (s) => {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+  return h ? `${h}h ${m}m ${sec}s` : m ? `${m}m ${sec}s` : `${(s).toFixed(1)}s`;
+};
+const fmtNum = (n) => Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+const factGrid = (pairs, cls) => el('div', { class: cls },
+  ...pairs.map(([k, v]) => el('div', { class: 'fact' }, el('span', { class: 'k' }, k), el('span', { class: 'v' }, String(v)))));
+
+function renderReport(r, ms) {
+  const headline = r.end === 'timedOut'
+    ? `Retreated on wave ${r.wave}: the fight ran past ${data.combat.enrage.waveTimeout} s`
+    : r.end === 'killed' ? `Died on wave ${r.wave}${r.killedBy ? `, to a ${r.killedBy}` : ''}`
+      : `Still standing after wave ${r.wave} (simulation stopped)`;
+  const facts = [
+    ['Waves cleared', fmtNum(r.wavesCleared)],
+    ['Fight time', fmtTime(r.gameSeconds)],
+    ['Kills', fmtNum(r.kills)],
+    ['Snow Kings', fmtNum(r.bosses)],
+    ['Coins', fmtNum(r.gold)],
+    ['Hits taken / dodged', `${fmtNum(r.hitsTaken)} / ${fmtNum(r.hitsDodged)}`],
+  ];
+  const p = r.player;
+  const stats = [
+    ['Max Health', p.hpMax], ['Attack', p.attack], ['Armor', p.armor], ['Accuracy', `${p.accuracy}%`],
+    ['Dodge', `${p.dodge}%`], ['Crit', `${p.critChance}% x${fmtNum(p.critMult)}`],
+    ['Lifesteal', `${p.lifesteal}% for ${p.lifestealAmount}%`], ['Regen', `${fmtNum(p.hpRegen)}/s`],
+    ['Attack Time', `${fmtNum(p.attackDelay)}s`], ['Coin Multi', `x${fmtNum(r.goldMult)}`],
+  ];
+  const last = r.waves.slice(-15).reverse();
+  return el('div', { class: 'report' },
+    el('p', { class: 'headline' }, headline),
+    factGrid(facts, 'facts'),
+    el('h3', {}, 'Player stats used'),
+    factGrid(stats, 'facts small'),
+    el('h3', {}, last.length < r.waves.length ? `Last ${last.length} waves` : 'Waves'),
+    el('table', { class: 'waves' },
+      el('thead', {}, el('tr', {}, ...['Wave', 'Enemies', 'Path', 'Time', 'Health'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, ...last.map((w) => el('tr', {},
+        el('td', {}, String(w.wave)),
+        el('td', {}, w.enemies.join(', ')),
+        el('td', {}, `${w.pathCells} cells`),
+        el('td', {}, fmtTime(w.seconds)),
+        el('td', {}, `${fmtNum(w.hpStart)} → ${fmtNum(w.hpEnd)}`))))),
+    el('p', { class: 'muted small' },
+      `One run from wave 1${corrupted ? ' (Corrupted)' : ''}, seed ${r.seed}, ${ms.toFixed(0)} ms. `
+      + 'Snowballs and blizzards are not simulated yet. Times are fight time; Corrupted plays it 1.3x faster.'));
 }
 
 // --- actions ---------------------------------------------------------------------------
@@ -423,16 +498,16 @@ async function initSim() {
   try {
     const sim = await import('./pkg/iom_sim.js');
     await sim.default();
-    status.textContent = `Simulator v${sim.version()} loaded (runs locally in your browser). The event simulation itself is not written yet.`;
+    status.textContent = `Simulator v${sim.version()} loaded. It runs on your PC, in your browser: one fight from wave 1 until your character dies.`;
     run.disabled = false;
     run.addEventListener('click', () => {
       const out = $('#sim-output');
       const t0 = performance.now();
       try {
         const report = JSON.parse(sim.simulate(JSON.stringify(simInput())));
-        out.textContent = `${JSON.stringify(report, null, 2)}\n\n(${(performance.now() - t0).toFixed(1)} ms)`;
+        out.replaceChildren(renderReport(report, performance.now() - t0));
       } catch (err) {
-        out.textContent = `Error: ${err.message ?? err}`;
+        out.replaceChildren(el('p', { class: 'error' }, `Error: ${err.message ?? err}`));
       }
       out.hidden = false;
     });

@@ -2740,5 +2740,168 @@
     ]
    }
   }
- ]
+ ],
+ "combat": {
+  "player": {
+   "hpMax": 90,
+   "attack": 8,
+   "armor": 2,
+   "critChance": 10,
+   "critMult": 2,
+   "lifestealAmount": 10,
+   "dodge": 5,
+   "attackDelay": 2,
+   "minAttackDelay": 0.4
+  },
+  "minAttackDelay": 0.05,
+  "moveSpeed": 2.5,
+  "tickSeconds": 0.016666666666666666,
+  "waveEndSeconds": 0.20833333333333334,
+  "pathMinColumn": 2,
+  "pathMaxColumn": 5,
+  "pathColumns": 8,
+  "pathRows": 11,
+  "enemiesPerWave": 3,
+  "enemyGap": 2,
+  "bossWaveInterval": 5,
+  "enemies": [
+   {
+    "unitName": "Snowman",
+    "role": "Tank",
+    "spriteFrame": 5,
+    "hpMult": 2.5,
+    "atkMult": 0.7,
+    "armorBonus": 5,
+    "accuracy": 0,
+    "dodge": 0,
+    "critChance": 2,
+    "critMult": 2,
+    "attackDelay": 1.4,
+    "regenPercent": 0,
+    "rewardMult": 1.6,
+    "weight": 3
+   },
+   {
+    "unitName": "Nutcracker",
+    "role": "Fighter",
+    "spriteFrame": 3,
+    "hpMult": 1.2,
+    "atkMult": 1,
+    "armorBonus": 2,
+    "accuracy": 0,
+    "dodge": 5,
+    "critChance": 5,
+    "critMult": 2,
+    "attackDelay": 0.8,
+    "regenPercent": 0,
+    "rewardMult": 1.2,
+    "weight": 4
+   },
+   {
+    "unitName": "Elf",
+    "role": "Skirmisher",
+    "spriteFrame": 0,
+    "hpMult": 0.6,
+    "atkMult": 0.45,
+    "armorBonus": 0,
+    "accuracy": 10,
+    "dodge": 12,
+    "critChance": 5,
+    "critMult": 2,
+    "attackDelay": 0.3,
+    "regenPercent": 0,
+    "rewardMult": 1,
+    "weight": 4
+   },
+   {
+    "unitName": "Mimic",
+    "role": "Glass Cannon",
+    "spriteFrame": 4,
+    "hpMult": 0.5,
+    "atkMult": 2,
+    "armorBonus": -1,
+    "accuracy": 0,
+    "dodge": 0,
+    "critChance": 20,
+    "critMult": 2.5,
+    "attackDelay": 0.9,
+    "regenPercent": 0,
+    "rewardMult": 1.3,
+    "weight": 2
+   },
+   {
+    "unitName": "Pudding",
+    "role": "Evader",
+    "spriteFrame": 2,
+    "hpMult": 0.8,
+    "atkMult": 0.8,
+    "armorBonus": 0,
+    "accuracy": 0,
+    "dodge": 35,
+    "critChance": 5,
+    "critMult": 2,
+    "attackDelay": 0.6,
+    "regenPercent": 0,
+    "rewardMult": 1.2,
+    "weight": 3
+   },
+   {
+    "unitName": "Tree",
+    "role": "Regenerator",
+    "spriteFrame": 1,
+    "hpMult": 1.5,
+    "atkMult": 0.8,
+    "armorBonus": 1,
+    "accuracy": 0,
+    "dodge": 0,
+    "critChance": 3,
+    "critMult": 2,
+    "attackDelay": 1,
+    "regenPercent": 4,
+    "rewardMult": 1.4,
+    "weight": 2
+   }
+  ],
+  "boss": {
+   "unitName": "Snow King",
+   "role": "Boss",
+   "spriteFrame": 6,
+   "hpMult": 6,
+   "atkMult": 1.6,
+   "armorBonus": 4,
+   "accuracy": 10,
+   "dodge": 5,
+   "critChance": 10,
+   "critMult": 2.5,
+   "attackDelay": 1.2,
+   "regenPercent": 0,
+   "rewardMult": 6,
+   "weight": 0
+  },
+  "waveScaling": {
+   "normal": {
+    "hpBase": 20,
+    "hpPerWave": 6,
+    "attackBase": 5,
+    "attackPerWave": 1,
+    "armorPerWave": 0.25,
+    "goldBase": 3,
+    "goldEvery": 25
+   },
+   "corrupted": {
+    "hpBase": 20,
+    "hpPerWave": 10,
+    "attackBase": 5,
+    "attackPerWave": 1.5,
+    "armorPerWave": 0.4,
+    "goldBase": 3,
+    "goldEvery": 20
+   }
+  },
+  "enrage": {
+   "startSeconds": 20,
+   "perSecond": 0.1,
+   "waveTimeout": 300
+  }
+ }
 }

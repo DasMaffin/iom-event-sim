@@ -118,6 +118,10 @@ class YYC:
 
     def gs_const(self, name):
         va, _ = self.byname[name]
+        if self.v2o(va) is None:
+            # In .bss: strings are filled by a static initialiser (the consts map); anything
+            # never written stays zeroed, and a zeroed RValue is the real number 0.0.
+            return ('str', self.consts[va]) if va in self.consts else ('num', 0.0)
         raw = self.data[self.v2o(va):self.v2o(va) + 16]
         v, _flags, kind = struct.unpack('<QII', raw)
         if kind == 0:
@@ -319,6 +323,12 @@ class YYC:
             elif m == 'movk' and R.get(dst, (None,))[0] == 'imm':
                 sh = ops[1].shift.value if ops[1].shift.type else 0
                 R[dst] = ('imm', (R[dst][1] & ~(0xffff << sh)) | (ops[1].imm << sh))
+            elif m == 'add' and len(ops) == 3 and ops[2].type == ARM64_OP_IMM \
+                    and R.get(self.reg(ops[1].reg), (None,))[0] == 'addr':
+                va = R[self.reg(ops[1].reg)][1] + ops[2].imm
+                R[dst] = ('addr', va)
+                if cur and va in self.consts:          # a string constant passed in (e.g. array items)
+                    out[cur].append(('str', self.consts[va]))
             elif m in ('str', 'stur') and len(ops) == 2 and dst and R.get(dst, (None,))[0] == 'imm':
                 v = decode_number(R[dst][1])
                 if v[0] == 'ref' and cur:

@@ -11,10 +11,11 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import zipfile
 
-from capstone.arm64 import ARM64_OP_IMM
+from capstone.arm64 import ARM64_OP_FP, ARM64_OP_IMM, ARM64_OP_MEM
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gm_data import GMData  # noqa: E402
@@ -95,7 +96,7 @@ class Extractor:
                 out[k] = {'sprite': v[2]} if v[1] == SPRITE else {'asset': v[1], 'index': v[2]}
             elif v[0] == 'array':
                 out[k] = [self.plain({'_': e}, f'{where}.{k}')['_'] if isinstance(e, tuple)
-                          else int(e) if float(e).is_integer() else e for e in v[1]]
+                          else e if isinstance(e, str) else int(e) if float(e).is_integer() else e for e in v[1]]
             elif v[0] == 'struct':
                 out[k] = self.plain(v[1], f'{where}.{k}')
             else:
@@ -251,7 +252,92 @@ class Extractor:
                 {'id': 'training', 'title': 'Training', 'type': 'tree', 'nodes': training,
                  'boons': dict(boon_info, list=boons)},
             ],
+            'combat': self.combat(),
         }
+
+    # --- the fight ------------------------------------------------------------------
+    # Numbers the fight uses that live in code rather than in struct literals. Each one is
+    # looked for in the function named next to it; if an update changes it, the value is
+    # gone from there and the extractor stops. What they mean is documented in sim/src/lib.rs.
+    COMBAT_CONSTANTS = {
+        'player': ('battlefield_set_player_stats', {
+            'hpMax': 90, 'attack': 8, 'armor': 2, 'critChance': 10, 'critMult': 2,
+            'lifestealAmount': 10, 'dodge': 5, 'attackDelay': 2, 'minAttackDelay': 0.4}),
+        'minAttackDelay': ('battlefield_tick', 0.05),
+        'moveSpeed': ('BattleUnit', 2.5),
+        'tickSeconds': (r'^_Z\d+gml_Object_controllerAlexEventTest_Create_0', 1 / 60),
+        'waveEndSeconds': (r'^_Z\d+gml_Object_controllerAlexEventTest_Create_0', 4.8),   # 1 / fadeSpeed
+        'pathMinColumn': (r'^_Z\d+gml_Object_controllerAlexEventTest_Create_0', 2),
+        'pathMaxColumn': (r'^_Z\d+gml_Object_controllerAlexEventTest_Create_0', 5),
+        'pathColumns': ('anon_40_33513_40_gml_Object_controllerAlexEventTest_Create_0', 8),
+        'pathRows': ('anon_40_33513_40_gml_Object_controllerAlexEventTest_Create_0', 11),
+        'enemiesPerWave': ('anon_40_33513_40_gml_Object_controllerAlexEventTest_Create_0', 3),
+        'enemyGap': ('anon_40_33513_40_gml_Object_controllerAlexEventTest_Create_0', 2),
+        'bossWaveInterval': ('battlefield_get_boss_wave_interval', 5),
+    }
+
+    def numbers_in(self, func):
+        """Every number a function writes as an immediate, a 64-bit double or an fmov."""
+        y = self.yy
+        names = y.find(rf'gml_Script_{func}P9C') or y.find(rf'{func}P9C')
+        if not names:
+            self.problems.append(f'combat: no function {func}')
+            return set()
+        nums, regs, pages = set(), {}, {}
+        for i in y.disasm(names[0]):
+            ops = i.operands
+            if i.mnemonic in ('mov', 'movz') and len(ops) == 2 and ops[1].type == ARM64_OP_IMM:
+                v = ops[1].imm & 0xffffffffffffffff
+                regs[ops[0].reg] = v
+                if v < 1 << 32:
+                    nums.add(float(v if v < 1 << 31 else v - (1 << 32)))
+                else:
+                    nums.add(struct.unpack('<d', struct.pack('<Q', v))[0])
+            elif i.mnemonic == 'adrp':
+                pages[ops[0].reg] = ops[1].imm
+            elif i.mnemonic == 'ldr' and i.op_str.startswith(('d', 'x')) and len(ops) == 2                     and ops[1].type == ARM64_OP_MEM and ops[1].mem.base in pages:
+                va = pages[ops[1].mem.base] + ops[1].mem.disp            # literal-pool double
+                o = y.v2o(va)
+                if isinstance(y.rel.get(va), str) and y.rel[va].startswith('gs_const'):
+                    c = y.gs_const(y.rel[va])                            # shared constant RValue
+                    if c[0] == 'num':
+                        nums.add(c[1])
+                elif o is not None and va not in y.rel:
+                    nums.add(struct.unpack('<d', y.data[o:o + 8])[0])
+            elif i.mnemonic == 'movk' and ops[0].reg in regs:
+                sh = ops[1].shift.value if ops[1].shift.type else 0
+                v = regs[ops[0].reg] = (regs[ops[0].reg] & ~(0xffff << sh)) | (ops[1].imm << sh)
+                if sh == 48:
+                    nums.add(struct.unpack('<d', struct.pack('<Q', v))[0])
+            elif i.mnemonic == 'fmov' and len(ops) == 2 and ops[1].type == ARM64_OP_FP:
+                nums.add(ops[1].fp)
+        return nums
+
+    def combat(self):
+        one = lambda parent: [self.plain(s, parent) for s in self.structs(parent)]  # noqa: E731
+        def unit(s):
+            return {k: v for k, v in s.items() if k not in ('traits', 'description')}
+        enemies = [unit(e) for e in one('battlefield_get_enemy_types')]
+        boss = [unit(b) for b in one('battlefield_get_boss_type')]
+        scaling = one('battlefield_get_wave_scaling')                 # [normal, corrupted]
+        enrage = one('battlefield_get_enrage_settings')
+        if len(boss) != 1 or len(scaling) != 2 or len(enrage) != 1 or not enemies:
+            self.problems.append(f'combat: expected 1 boss, 2 wave scalings, 1 enrage setting '
+                                 f'(got {len(boss)}, {len(scaling)}, {len(enrage)})')
+            return None
+        consts = {}
+        for key, (func, want) in self.COMBAT_CONSTANTS.items():
+            have = self.numbers_in(func)
+            values = want if isinstance(want, dict) else {key: want}
+            for k, v in values.items():
+                if not any(abs(h - v) < 1e-12 for h in have):
+                    self.problems.append(f'combat: {k}={v} not found in {func} any more')
+            if isinstance(want, dict):
+                consts[key] = want
+            else:
+                consts[key] = 1 / want if key == 'waveEndSeconds' else want
+        return dict(consts, enemies=enemies, boss=boss[0],
+                    waveScaling={'normal': scaling[0], 'corrupted': scaling[1]}, enrage=enrage[0])
 
     # --- bonus text -----------------------------------------------------------------
     # Pairs each stat key with its label in event_describe_bonus. The function holds the 35

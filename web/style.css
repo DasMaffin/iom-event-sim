@@ -141,7 +141,18 @@ main { padding: 0 24px 24px; }
 /* sim */
 .sim { margin: 0 24px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .sim h2 { margin: 0 0 6px; font-size: 16px; }
-.sim pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; }
+.sim h3 { margin: 16px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.report { margin-top: 14px; }
+.report .headline { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.fact { display: flex; flex-direction: column; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.fact .k { color: var(--muted); font-size: 12px; }
+.fact .v { font-size: 16px; font-variant-numeric: tabular-nums; }
+.facts.small .v { font-size: 14px; }
+.waves { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+.waves th, .waves td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.waves th { color: var(--muted); font-weight: 600; }
+.sim .error { color: #ff8a8a; }
 
 /* import dialog */
 dialog {

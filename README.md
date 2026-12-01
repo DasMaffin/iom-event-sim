@@ -49,6 +49,28 @@ The game is GameMaker, compiled with YYC: the GML is turned into native ARM64 co
 - Icons come from `game.droid`'s texture pages (bz2-compressed QOI, GameMaker's variant)
   and are cut out with the sprite frame rectangles.
 
+### Reading game logic
+
+The fight isn't data, it's code. To read it, two helpers turn compiled functions into text in `_extract/`:
+
+- `python tools/extract/annotate.py <function>`: disassembly with field names, constants and calls named
+- `python tools/extract/pseudo.py <function>`: rough pseudo-code (field reads/writes, arithmetic, calls,
+  branches). It follows values linearly, so check surprises against the annotated disassembly.
+
+The fight data (enemy types, wave scaling, enrage) comes from struct literals. The extractor also
+checks that each number the simulator takes from code (base player stats, tick length, path size,
+enemies per wave, ...) is still in the function it came from.
+
+## The simulation
+
+`sim/src/lib.rs` replays one run the way the game plays it: 1/60 s ticks, a random path per wave,
+three enemies placed along it (the last one is the Snow King every 5th wave), enrage after 20 s
+on one enemy, a 300 s limit per wave, health carried from wave to wave. It runs until the player
+dies. Each rule in the file names the game function it was read from. The page adds up the stat
+bonuses from your setup (as `event_get_bonuses` does) and passes them in.
+
+Not simulated yet: snowballs and blizzards.
+
 ## Running locally
 
 Serve `web/` with any static server, e.g. `python -m http.server -d web`. To build the simulator:
