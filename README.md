@@ -106,9 +106,11 @@ every node you can level now, against your current setup, on the same seeds. Ran
 waves gained per 1,000 coins, where the cost is `round(baseCost × costGrowth ^ level)`
 (training_get_cost; training is paid in coins). **+1** takes that level.
 
-**Fork notes.** The two forks (Juggernaut / Golden Touch, Berserker / Executioner) carry a note
-on the pick that reached the higher average wave with every other upgrade maxed (100,000 runs
-per pairing). The numbers are in `FORK_PICKS` in `web/app.js`; redo them for a new event.
+**Fork notes.** The two forks carry a note on the recommended pick, from 100,000 runs per setup
+with every other upgrade maxed. Executioner beats Berserker by about half a wave (Berserker adds
+nothing there: attack time is already at its 0.4 s minimum). On the left, Juggernaut is only
+3.5 waves ahead at endgame, so Golden Touch is recommended for its 20% coins on the way there.
+The numbers are in `FORK_PICKS` in `web/app.js`; redo them for a new event.
 
 **Boon picker** (Training tab → **Compare boons**, or Open boon picker in the Boons header). Choose the three boons a boss offers.
 Each candidate is your setup with that boon one level higher. Every build runs on the same seeds,

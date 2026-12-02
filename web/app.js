@@ -203,13 +203,21 @@ function card(shop, group, u) {
   return node;
 }
 
-// Fork picks settled by simulation: every other upgrade maxed, not Corrupted, 100,000 runs per
-// pairing (December 2026 event). Measured by waves: with everything maxed, coins buy nothing.
-// Average wave: Juggernaut + Executioner 193.8, + Berserker 193.5; Golden Touch + Executioner
-// 190.4, + Berserker 189.9. Golden Touch makes 17% more coins than Juggernaut. Redo on a new event.
+// Fork picks from simulation (December 2026 event; redo on a new event). Every other upgrade
+// maxed, nodes below both forks open, not Corrupted, 100,000 runs per setup on the same seeds.
+// Against taking neither fork node (average wave 189.97): Juggernaut +3.5 waves, Golden Touch
+// +0 waves but +20% coins, Executioner +0.4-0.5 waves, Berserker +0 (attack time is already at
+// the 0.4 s minimum). Juggernaut's endgame edge is under 2%, while Golden Touch's coins pay for
+// training all the way there, so Golden Touch is the recommendation on the left fork.
 const FORK_PICKS = {
-  'training.juggernaut': 'Juggernaut: average wave 193.8 against 190.4 with Golden Touch. Golden Touch makes 17% more coins.',
-  'training.executioner': 'Executioner: average wave 193.8 against 193.5 with Berserker (with Juggernaut).',
+  'training.golden_touch': {
+    text: 'ⓘ Recommended: +20% coins gets you to endgame faster',
+    title: 'Simulated with everything else maxed: Juggernaut is only 3.4 waves ahead (193.9 vs 190.5 average), under 2%. Golden Touch adds 20% coins, which pay for training on the way there.',
+  },
+  'training.executioner': {
+    text: 'ⓘ Simulations with an endgame build decided this is the better value',
+    title: 'Simulated with everything else maxed: Executioner adds 0.4-0.5 waves. Berserker adds nothing there, because attack time is already at its 0.4 s minimum.',
+  },
 };
 
 function tree(shop) {
@@ -232,8 +240,7 @@ function tree(shop) {
           el('span', { class: 'title' }, n.name, badges),
           ...n.effectText.map((t) => el('span', { class: 'effect' }, t)))),
       ...(FORK_PICKS[key]
-        ? [el('span', { class: 'fork-pick', title: FORK_PICKS[key] },
-          'ⓘ Simulations with an endgame build decided this is the better value')]
+        ? [el('span', { class: 'fork-pick', title: FORK_PICKS[key].title }, FORK_PICKS[key].text)]
         : []),
       note, row);
     items.set(key, { kind: 'node', u: n, shop, el: node, input, of, badges, note });
