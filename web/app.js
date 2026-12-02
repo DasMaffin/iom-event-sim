@@ -203,6 +203,15 @@ function card(shop, group, u) {
   return node;
 }
 
+// Fork picks settled by simulation: every other upgrade maxed, not Corrupted, 100,000 runs per
+// pairing (December 2026 event). Measured by waves: with everything maxed, coins buy nothing.
+// Average wave: Juggernaut + Executioner 193.8, + Berserker 193.5; Golden Touch + Executioner
+// 190.4, + Berserker 189.9. Golden Touch makes 17% more coins than Juggernaut. Redo on a new event.
+const FORK_PICKS = {
+  'training.juggernaut': 'Juggernaut: average wave 193.8 against 190.4 with Golden Touch. Golden Touch makes 17% more coins.',
+  'training.executioner': 'Executioner: average wave 193.8 against 193.5 with Berserker (with Juggernaut).',
+};
+
 function tree(shop) {
   const rows = Math.max(...shop.nodes.map((n) => n.row)) + 1;
   const grid = el('div', { class: 'tree', style: `grid-template-rows: repeat(${rows}, auto)` });
@@ -222,6 +231,10 @@ function tree(shop) {
         el('div', {},
           el('span', { class: 'title' }, n.name, badges),
           ...n.effectText.map((t) => el('span', { class: 'effect' }, t)))),
+      ...(FORK_PICKS[key]
+        ? [el('span', { class: 'fork-pick', title: FORK_PICKS[key] },
+          'ⓘ Simulations with an endgame build decided this is the better value')]
+        : []),
       note, row);
     items.set(key, { kind: 'node', u: n, shop, el: node, input, of, badges, note });
     grid.append(node);
@@ -364,7 +377,7 @@ function treePicker(shop) {
         onclick: () => { treePick.sort = sortKey; draw(); },
       }, label) : label);
     table.replaceChildren(
-      stale ? el('p', { class: 'small muted' }, 'Your setup changed since; simulate again for current numbers.') : null,
+      stale ? el('p', { class: 'small muted' }, 'Your setup changed since; simulate again for current numbers.') : '',
       el('table', { class: 'waves tree-table' },
         el('thead', {}, el('tr', {},
           head('Node'), head('Level'), head('Cost'), head('Waves', 'wave'), head('Coins'), head('Waves per 1k coins', 'perCost'), head(''))),

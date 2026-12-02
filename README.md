@@ -106,6 +106,10 @@ every node you can level now, against your current setup, on the same seeds. Ran
 waves gained per 1,000 coins, where the cost is `round(baseCost × costGrowth ^ level)`
 (training_get_cost; training is paid in coins). **+1** takes that level.
 
+**Fork notes.** The two forks (Juggernaut / Golden Touch, Berserker / Executioner) carry a note
+on the pick that reached the higher average wave with every other upgrade maxed (100,000 runs
+per pairing). The numbers are in `FORK_PICKS` in `web/app.js`; redo them for a new event.
+
 **Boon picker** (Training tab → **Compare boons**, or Open boon picker in the Boons header). Choose the three boons a boss offers.
 Each candidate is your setup with that boon one level higher. Every build runs on the same seeds,
 so each candidate is compared run by run against the same luck. The card shows the average

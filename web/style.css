@@ -120,6 +120,7 @@ main { padding: 0 24px 24px; }
 .node .effect { display: block; color: var(--muted); font-size: 12px; }
 .node .note { font-size: 11px; color: var(--muted); }
 .node .note.lock { color: var(--gold); }
+.node .fork-pick { display: block; font-size: 11px; color: var(--accent); cursor: help; }
 .node .row { display: flex; align-items: center; gap: 4px; }
 .node .row input { width: 48px; text-align: center; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px; }
 .node .row button { padding: 1px 7px; }
