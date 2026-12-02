@@ -9,6 +9,8 @@ import { createGpu } from './gpu.js';
 export const STATS = 5;                 // per run: wave, waves cleared, kills, coins, seconds
 const CPU_FIGHTS = 400;                 // fights per CPU block: small enough to balance, big enough to be cheap
 const GPU_TARGET_MS = 150;              // GPU blocks are sized to take about this long
+const VERSION = 'dev';                  // stamped with the commit on deploy, as in sim-worker.js
+const STALE = 'The site was updated since this page was opened. Reload the page to run simulations.';
 
 function startWorker(combatJson) {
   return new Promise((resolve, reject) => {
@@ -21,7 +23,7 @@ function startWorker(combatJson) {
       else { w.terminate(); reject(new Error(e.data.error)); }
     };
     w.onerror = (e) => { clearTimeout(timer); w.terminate(); reject(e); };
-    w.postMessage({ init: combatJson });
+    w.postMessage({ init: combatJson, version: VERSION });
   });
 }
 
@@ -42,6 +44,10 @@ export async function createPool(combat, sim, { gpu: useGpu = true } = {}) {
   if (typeof Worker !== 'undefined') {
     const started = await Promise.allSettled(Array.from({ length: size }, () => startWorker(combatJson)));
     workers = started.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+    if (started.some((s) => s.status === 'rejected' && s.reason?.message === 'stale')) {
+      workers.forEach((w) => w.terminate());
+      throw new Error(STALE);
+    }
     runners = workers.map(workerRunner);
   }
   if (!runners.length) {

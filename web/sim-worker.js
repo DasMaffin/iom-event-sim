@@ -2,12 +2,20 @@
 // every build of the block in turn.
 import init, { Sim } from './pkg/iom_sim.js';
 
+// The deploy stamps this with the commit, as it does pool.js. A page left open across a
+// deploy starts its workers from the new file; the versions differ, so the worker refuses.
+const VERSION = 'dev';
+
 let sim;
 
 onmessage = async (e) => {
   const m = e.data;
   try {
     if (m.init) {
+      if (m.version !== VERSION) {
+        postMessage({ error: 'stale' });
+        return;
+      }
       await init();
       sim = new Sim(m.init);
       postMessage({ ready: true });
